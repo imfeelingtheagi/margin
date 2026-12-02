@@ -59,6 +59,7 @@ scripts/
   desktop-smoke.cjs         Real Electron regression workflow
   reader-qa.cjs             Extended non-AI file/rendering/failure regressions
   agent-smoke.cjs           Deterministic protocol fixture; no real inference
+  release-assets.cjs        Tag/version validation and release asset inventory
   Dockerfile.smoke          Repeatable Linux checks
 docs/
   examples/                Small, portable demonstration notebook
@@ -69,6 +70,7 @@ build/                     App icon source/generated platform icons
 dist/                      Generated renderer output; ignored by Git
 release/                   Generated packages/unpacked apps; ignored by Git
 .github/workflows/desktop.yml
+.github/workflows/release.yml
 ```
 
 Renderer TypeScript uses ES modules. Native Electron and supporting scripts use `.cjs` explicitly because `package.json` declares `type: module`. Shared main/renderer behavior is communicated through IPC data structures, not by handing native objects to the page.
@@ -157,7 +159,7 @@ The isolated container sets `MARGIN_TEST_NO_SANDBOX=1`, which permits the smoke 
 
 ### CI
 
-The included workflow runs on pushes to `main`, pull requests, and manual dispatch. It uses Node 24 across macOS/Windows/Ubuntu runners and runs install, unit tests, native smoke, and unpacked packaging. Linux uses Xvfb. The workflow does not push commits, publish installers, attach a release, or notarize/sign a distribution.
+The desktop verification workflow runs on pushes to `main`, pull requests, and manual dispatch. It uses Node 24 across macOS/Windows/Ubuntu runners and runs install, unit tests, native smoke, and unpacked packaging. Linux uses Xvfb. This workflow does not publish installers, create a release, or sign/notarize a distribution. The separate [release workflow](#github-releases) builds the distributable packages.
 
 Local macOS/Linux verification does not substitute for a native Windows run. A checked-in CI file is only a test plan until its jobs actually execute successfully. Before a public release, check the runs for the exact revision/platforms you intend to distribute.
 
@@ -179,7 +181,31 @@ Builder packages the renderer `dist/`, native `electron/`, and package metadata 
 
 The product name is **Margin**, app ID is `app.margin.markdown`, and icon paths are declared in `package.json`. Markdown extensions register the Editor role; `.txt` is an alternate text association. The Windows installer is configured per-machine and requests administrator approval. Linux advertises Markdown/text MIME types and passes file arguments through desktop metadata.
 
-Public distribution still needs platform signing/notarization and release credentials configured outside the repository. An unsigned local build is not the same as a signed public release. Do not put credentials, profiles, signing identities, or private notes in Git. There is no updater/release-publishing implementation to configure in this version.
+Local packaging always uses `--publish never`. The platform installers carry no vendor signature from CI (and macOS builds are not notarized); Gatekeeper or SmartScreen may warn or block installation. SHA-256 verifies a download against the release checksum, not the identity of its publisher. Do not put credentials, profiles, signing identities, or private notes in Git. Margin does not check for updates or download them.
+
+### GitHub releases
+
+The [release workflow](../.github/workflows/release.yml) builds each platform on a native GitHub-hosted runner using the committed lockfile. It runs the non-AI unit tests and both desktop reader checks against the packaged executable. These checks do not install the OS package, start Ollama, or download model weights.
+
+| Computer | Installers in the draft |
+| --- | --- |
+| Apple Silicon Mac | `Margin-<version>-mac-arm64.dmg` and `.zip` |
+| Intel Mac | `Margin-<version>-mac-x64.dmg` and `.zip` |
+| Windows x64 | `Margin-<version>-win-x64.exe` (NSIS installer; administrator approval required) |
+| Linux x64 | `Margin-<version>-linux-x86_64.AppImage` and `Margin-<version>-linux-amd64.deb` |
+
+To test the GitHub runners without creating a release, open **Actions → Build Margin release → Run workflow** after the workflow is on the default branch. Download the installers from the run's artifacts. Only a tag push creates a draft.
+
+For the first release, the annotated Git tag is `v1.0` and the app version is `1.0.0`. The workflow also accepts three-part stable tags such as `v1.0.1`; a two-part tag always maps to patch zero. Package and lockfile versions must match the tag. When ready to send the first release to GitHub:
+
+```sh
+git show v1.0 --no-patch
+git push --atomic origin main refs/tags/v1.0
+```
+
+If all four builds and reader checks pass, the workflow verifies the complete seven-file set, writes `SHA256SUMS.txt`, and uploads the files to a draft using the workflow's GitHub token. No personal access token is needed if the repository allows Actions and grants the draft job `contents: write`. Build jobs do not have release write permission.
+
+Before publishing, inspect **Releases**, verify the downloads against `SHA256SUMS.txt`, and run the actual installers on their target systems. Prefer signing/notarizing macOS and signing Windows before broadly distributing builds. If a job fails, inspect the Action logs and any successful target artifacts. Never move a pushed release tag or overwrite a published release to retry; fix the source and cut a new patch version if the tagged code is wrong. If uploading fails after draft creation, inspect the partial draft before retrying; the workflow deliberately does not overwrite an existing release.
 
 ## Documentation and screenshots
 

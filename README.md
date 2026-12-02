@@ -2,6 +2,8 @@
 
 Margin is a calm, local-first Markdown reader and editor for macOS, Windows, and Linux. It is designed for comfortable reading, with a capable source editor and lightweight folder workspace when you need them.
 
+When a build is published, installers are available from [GitHub Releases](https://github.com/imfeelingtheagi/margin/releases). The first release workflow targets Apple Silicon and Intel Macs, Windows x64, and Linux x64. See [packaging and releases](docs/DEVELOPMENT.md#github-releases) for the formats, verification, and signing status.
+
 ## Documentation
 
 Start with the [illustrated user guide](docs/USER_GUIDE.md) for reading, editing, linked notes, annotations, and export, or the [Agent desk guide](docs/AGENT_DESK.md) for the optional local helper. The [documentation hub](docs/README.md) also links to the [architecture](docs/ARCHITECTURE.md), [data/security and backup reference](docs/DATA_AND_SECURITY.md), and [development/testing guide](docs/DEVELOPMENT.md).
@@ -53,6 +55,7 @@ Useful commands:
 
 ```sh
 npm test          # run the test suite once
+npm run test:reader # run only non-AI unit/component tests
 npm run test:desktop # build and smoke-test the real Electron app in a temporary profile
 npm run test:agent # isolated Agent desk protocol fixture; no model or weights
 npm run test:watch # run tests while files change
@@ -72,7 +75,7 @@ docker build -f scripts/Dockerfile.smoke -t margin-desktop-smoke .
 docker run --rm --shm-size=1g margin-desktop-smoke
 ```
 
-The repository includes a macOS/Windows/Linux verification workflow for tests, native smoke checks, and unpacked app builds. It runs when those changes are published to GitHub; this does not publish installers or releases.
+The ordinary desktop verification workflow does not publish installers. A separate [release workflow](.github/workflows/release.yml) builds and tests tagged commits and stages their installers in a GitHub Release draft. Manual runs build downloadable workflow artifacts without creating a release.
 
 ### Run the packaged app on macOS
 

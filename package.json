@@ -1,6 +1,6 @@
 {
   "name": "margin-markdown",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A calm, local-first Markdown reader and editor for the desktop.",
   "desktopName": "margin",
@@ -26,8 +26,8 @@
     "test:desktop": "npm run build && node scripts/desktop-smoke.cjs",
     "test:agent": "npm run build && node scripts/agent-smoke.cjs",
     "test:watch": "vitest",
-    "package": "npm run build && electron-builder",
-    "package:dir": "npm run build && electron-builder --dir"
+    "package": "npm run build && electron-builder --publish never",
+    "package:dir": "npm run build && electron-builder --dir --publish never"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || ^26.0.0"
@@ -82,6 +82,7 @@
   "build": {
     "appId": "app.margin.markdown",
     "productName": "Margin",
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "asar": true,
     "files": [
       "dist/**/*",

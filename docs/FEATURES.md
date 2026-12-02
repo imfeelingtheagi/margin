@@ -34,6 +34,16 @@ Highlights use quoted text plus surrounding context to find their location after
 
 The README documents explicit size limits. This scope covers core reading, writing, and linked-note workflows; Obsidian's plugin ecosystem, hosted sync/publishing, and database/canvas products are outside this desktop reader's scope.
 
+## Where to improve next
+
+1. **Make installation dependable.** Start with [the release matrix and checksums](DEVELOPMENT.md#github-releases). Next, sign/notarize macOS, sign Windows, and verify the actual install, uninstall, and Open With experience on each target. Give users clear instructions for upgrading without losing their profile. The app doesn't currently manage updates.
+2. **Make reading data portable.** Highlights, bookmarks, and positions live in the app profile, keyed by file path. Add local export/import and a way to reconnect records after moving a notebook. Verify a move and restore on another machine without touching the Markdown or requiring an account.
+3. **Finish everyday navigation.** Remember tabs and the active document optionally after a clean quit, separately from crash recovery. Add safe workspace rename/move with a preview of affected wiki links. Keep bulk link edits under user review and cover duplicate names and external edits.
+4. **Measure large-notebook performance before adding machinery.** Track startup, typing latency, search, and memory on representative notebooks. Use those results to decide whether to move expensive indexing work off the renderer or update the index incrementally. Keep current resource limits in place until changes are measured.
+5. **Polish accessibility and export.** Manually test keyboard-only and screen-reader journeys, then improve focus and announcements where needed. Add paper-size and page-break controls for long PDFs rather than building a separate publishing system.
+
+The first post-release product feature I'd ship is reading-data portability. It improves one of Margin's distinctive workflows without growing the runtime or adding a cloud dependency. Keep the Agent desk opt-in; ordinary reading, editing, and release validation need no model.
+
 ## Verification
 
 Automated tests cover document integrity, rendering and sanitization, filesystem capabilities, search bounds, wiki resolution and ambiguity, code exclusions, embeds/cycles, callouts, exports, annotation anchors, reading storage validation, collapsible sections, live editor selection/undo, and slide boundaries.
