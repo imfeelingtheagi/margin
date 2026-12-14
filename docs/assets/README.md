@@ -2,7 +2,7 @@
 
 These PNGs are real screenshots of Margin's production renderer using the public notes in [examples](../examples/Welcome.md). They are not AI-generated interface mockups and do not contain a real user notebook or reading profile.
 
-All six images were refreshed on October 28, 2026 from the current packaged macOS build. The normal toolbar screenshots now include the Agent desk button. The Agent desk remains disabled throughout capture; Ollama is neither started nor contacted.
+These images show the packaged Margin 1.1 Mac build. Use **… → Agent desk** to open the optional helper. The Agent desk remains disabled throughout capture; Ollama is neither started nor contacted.
 
 | File | Shows |
 | --- | --- |

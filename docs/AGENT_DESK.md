@@ -27,7 +27,7 @@ ollama serve
 
 Alternatively set `"disable_ollama_cloud": true` in Ollama's server configuration and restart it. An environment variable in one shell does not reconfigure an unrelated running desktop server. Follow the [official local-only instructions](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). Do not launch a second server over an occupied port.
 
-4. Open the robot icon in Margin's toolbar. Choose **Check connection**, choose an installed model, then **Enable Agent desk**.
+4. Open **… → Agent desk** in Margin's toolbar. Choose **Check connection**, choose an installed model, then **Enable Agent desk**.
 
 Margin uses only `127.0.0.1:11434`. Before sending document text it verifies `/api/status` reports `cloud.disabled: true`, checks installed-model metadata, rejects remote models, and checks tool/context capability through `/api/show`. Older runtimes without the status endpoint are refused rather than assumed offline. No cloud fallback, remote endpoint setting, account, or API key is provided.
 

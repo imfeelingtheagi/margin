@@ -6,6 +6,8 @@ When a build is published, installers are available from [GitHub Releases](https
 
 ## Documentation
 
+**Margin 1.1:** Use **Read** or **Write** in the title bar, **Aa** for reading presets and accessibility, and **…** for search across tabs/folders, backup and relink, visual tables, Mermaid, print preview, rename and version comparison. Open **Aa → Files** to opt into saved-tab restoration, version history or interactive tasks. Read is non-destructive by default.
+
 Start with the [illustrated user guide](docs/USER_GUIDE.md) for reading, editing, linked notes, annotations, and export, or the [Agent desk guide](docs/AGENT_DESK.md) for the optional local helper. The [documentation hub](docs/README.md) also links to the [architecture](docs/ARCHITECTURE.md), [data/security and backup reference](docs/DATA_AND_SECURITY.md), and [development/testing guide](docs/DEVELOPMENT.md).
 
 ![Margin with a local notebook, a highlight, and the Reading desk](docs/assets/reading.png)
@@ -18,7 +20,7 @@ Open `docs/examples` as a folder in Margin for a small connected notebook you ca
 - Switch the sidebar between **Files**, folder-wide **Search**, and the active document's **Outline**. Open documents remain available in the Files view.
 - Use **Quick Open** (`Cmd/Ctrl+P`) to find a file by path, or **Find in Folder** (`Cmd/Ctrl+Shift+F`) for literal full-text search with match-case and whole-word options. Search uses the current unsaved contents of open files.
 - Work with up to 100 draggable tabs, reopen closed tabs, autosave saved files, recover unsaved drafts after a crash, and detect changes made by another app.
-- Choose **Read**, **Live**, source **Edit**, or synchronized **Split** mode. Live mode renders inactive blocks in place; click a block to edit its original Markdown. New drafts start in Live mode. Focus Mode hides the surrounding interface when you want a distraction-free page.
+- Choose **Read**, or **Write** with **Live**, **Source**, or synchronized **Split**. Live mode renders inactive blocks in place; click a block to edit its original Markdown. New drafts start in Live mode. Focus Mode hides the surrounding interface when you want a distraction-free page.
 - Render tables, task lists, footnotes, definition lists, strikethrough, mark, subscript, superscript, front matter, GitHub alerts, foldable callouts, sanitized raw HTML, KaTeX math, Mermaid diagrams, and syntax-highlighted code.
 - Connect local notes with `[[wiki links]]`, `[[note#heading|labels]]`, block references, aliases, and `![[embedded notes]]`. Link suggestions appear as you type `[[`. Open a folder to browse backlinks, outgoing links, nested tags, and an interactive graph. Missing links offer to create a `.md` note in the selected folder.
 - Open the **Reading desk** to bookmark documents, highlight selected text, attach notes, choose highlight colors, and return to saved reading positions. Reading data lives in Margin's local app profile and does not rewrite your Markdown.
@@ -26,8 +28,8 @@ Open `docs/examples` as a folder in Margin for a small connected notebook you ca
 - Edit with CodeMirror: word wrap, undo/redo, find/replace, go to line, line numbers, code folding, visible whitespace, typewriter mode, smart list continuation, URL-to-link pasting, Markdown formatting actions, autocomplete, and configurable indentation.
 - Author pipe tables with the **Insert or format table** action; inside a table, `Tab` and `Shift+Tab` move between cells, and `Tab` from the final cell adds a row.
 - Configure interface and reader themes, fonts, type size, line height, content width, spelling, autosave, and editor behavior in **Settings**. Sentence and paragraph focus dim surrounding text while you write. Word wrap is on by default and can also be toggled from the status bar or with `Alt/Option+Z`.
-- Paste clipboard images or drop image files into Edit/Split mode. Margin copies supported images into an `assets/` folder beside the saved document and inserts relative Markdown links. The toolbar's **Image** button provides a file picker for the same workflow.
-- Update task checkboxes from the rendered view, copy code blocks with one click, and export self-contained HTML or print-ready PDF.
+- Paste clipboard images or drop image files into Source/Split mode. Margin copies supported images into an `assets/` folder beside the saved document and inserts relative Markdown links. The toolbar's **Image** button provides a file picker for the same workflow.
+- Update task checkboxes in Split or opt in under **Aa → Files → Interactive tasks in Read**, copy code blocks with one click, and export self-contained HTML or print-ready PDF.
 - Stay offline and on-device: no account, analytics, telemetry, cloud sync, or background network requests.
 - Optionally configure the [Agent desk](docs/AGENT_DESK.md) with a separately installed local Ollama model. Ask about permitted notes, extract tasks/decisions, or review proposed Markdown edits and drafts. It starts disabled, checks that cloud features are off, never downloads models, and never changes source documents during generation. Real-model inference testing is currently deferred; builds do not run models.
 
@@ -95,7 +97,7 @@ On an Intel Mac, the generated app is normally `release/mac/Margin.app`. Keep an
 
 1. Choose **Open File** for one or more `.md`, `.markdown`, `.mdown`, `.mkd`, or `.txt` files. Choose **Open Folder** to browse and search a folder without importing or uploading it.
 2. In a folder workspace, use the sidebar's **Files**, **Search**, and **Outline** buttons. `Cmd/Ctrl+P` opens the folder file picker; `Cmd/Ctrl+Shift+F` focuses folder search.
-3. Choose **Read**, **Live**, **Edit**, or **Split** in the toolbar. Live renders the document around the block you are editing; use `Cmd/Ctrl+click` to follow links in Live mode. Edit shows the full source. Split keeps source and preview scrolling together.
+3. Choose **Read** or **Write** in the toolbar. Write offers **Live**, **Source**, and **Split**. Live renders the document around the block you are editing; use `Cmd/Ctrl+click` to follow links in Live mode. Source shows the full Markdown. Split keeps source and preview scrolling together.
 4. Save normally with `Cmd/Ctrl+S`. Use **File → Save As** for a new path, and **File → Export as HTML/PDF** for a shareable rendering.
 5. Open **Settings** to tune word wrap, line numbers, whitespace, folding, typewriter mode, indentation, themes, typography, content width, spelling, and autosave.
 6. To import images, first save the document, then paste or drop images into the editor or use the toolbar's **Image** button. Supported images are limited to 20 MB each and are copied into the neighboring `assets/` folder.
@@ -118,7 +120,7 @@ To make Margin the default Markdown app on macOS, select a `.md` file in Finder,
 | Quick Open | `⌘ P` | `Ctrl P` |
 | Save | `⌘ S` | `Ctrl S` |
 | Save As | `⇧ ⌘ S` | `Ctrl Shift S` |
-| Read / Edit | `⌘ E` | `Ctrl E` |
+| Read / Source | `⌘ E` | `Ctrl E` |
 | Live editing | `⌥ ⌘ E` | `Ctrl Alt E` |
 | Split editor and preview | `⇧ ⌘ E` | `Ctrl Shift E` |
 | Reading desk | `⇧ ⌘ L` | `Ctrl Shift L` |
@@ -140,7 +142,7 @@ To make Margin the default Markdown app on macOS, select a `.md` file in Finder,
 | Toggle sidebar | `⇧ ⌘ O` | `Ctrl Shift O` |
 | Focus Mode | `F8` | `F8` |
 
-Standard shortcuts for undo, redo, bold, italic, and links work in Edit and Split modes.
+Standard shortcuts for undo, redo, bold, italic, and links work in Source and Split modes.
 
 ## Session and safety limits
 

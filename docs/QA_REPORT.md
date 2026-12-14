@@ -1,4 +1,14 @@
-# Reader/editor QA — October 28, 2026
+# Reader/editor QA
+
+## Margin 1.1 — December 15, 2026
+
+Local verification on Apple Silicon, including the packaged application at `e2c8e98`. The desktop suites used synthetic notes and isolated profiles. No model was installed or exercised.
+
+- 115 non-AI unit/component tests and 3 release-asset tests passed. The release validator resolved `v1.1` to `1.1.0`.
+- The packaged build passed 15 desktop smoke workflows, 23 reader regression checks and 4 additional workflow groups in `scripts/studio-qa.cjs`. Coverage includes keyboard annotation, locked tasks, accessibility controls, restored tabs, file comparison, reviewed wiki links, backup, unified search, tables, diagrams and PDF export.
+- Read-aloud checks covered rejection of nonlocal voices, not actual audio playback. No manual screen-reader testing, installer signing or startup-time guarantee is implied. Check the corresponding GitHub Actions run for other platforms.
+
+## Earlier reader/editor QA — October 28, 2026
 
 [Documentation](README.md) · [Development and test commands](DEVELOPMENT.md)
 

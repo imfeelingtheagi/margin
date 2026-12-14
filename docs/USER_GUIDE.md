@@ -38,6 +38,20 @@ npm start
 
 Dependency installation and building can require network access. Reading and editing with the installed app do not.
 
+## Margin 1.1 quick tour
+
+Open an existing document to **Read**, or choose **Write** and select **Live**, **Source** or **Split**. A new draft starts in Live. The **…** menu and command palette (Cmd/Ctrl+Shift+P) open the tools below. The **Aa** button opens Settings.
+
+- **Navigate:** Arrow keys, Home and End on a focused document tab switch files. Shift+Left/Right reorders tabs within the same pinned group. Delete closes a tab with normal save checks. The pin button moves a tab to the front; use the down arrow to choose from all open files. Drag a sidebar edge or focus its separator and use Left/Right.
+- **Read:** Select a section from the footer or press Alt/Option+Up or Down. Hover a resolved note or internal link for a short preview. The headphones read the selection or text from the current block using a locally available voice. Select the headphones again to stop. No online voice is used.
+- **Accessibility:** In Aa choose Book, Technical or Large print, or adjust font, width and leading. Accessibility includes interface size, contrast, text spacing, a reading ruler and reduced motion. For keyboard annotation, focus the reader and press F7 for the first visible block. In the graph use **List view** to read the neighboring note names.
+- **Highlights & backups:** Find text across your private notes, export notes to Markdown or make a JSON backup. Import adds missing records, bookmarks and annotations, preserving local annotations with matching IDs. To reconnect a moved file, open its new location and choose **Relink to current file** on the old record. Confirm the paths first. Imported paths do not grant permission to read files.
+- **Search everywhere:** Choose This document, Open tabs (including drafts) or Folder. Results open the source at the matching line. Folder search uses the workspace's file limits; current/tab search shows at most 250 matching lines.
+- **Edit a block:** At the start of a line type `/` for snippets such as `/table`, `/task`, `/callout`, `/diagram` and `/code`. In Source, put the cursor in a simple pipe table and choose **Visual table editor** to add, reorder or delete rows and columns (up to 2,000 cells). Use **Mermaid editor** inside a Mermaid fence to preview changes before applying. **Resize image** writes a width into the alt text, e.g. `![Lake|480](lake.jpg)`. Other readers may show the width as part of the description.
+- **Rename note:** Save the file in your open folder first. Enter a new `.md` filename in the same directory. Margin requires a filesystem with hard links and refuses to overwrite another file. Expand each suggested wiki-link change and opt in to edit those files (up to 20) in their editors. Autosave applies. Review skipped files, standard Markdown links and ambiguous references manually; renaming and the link edits are separate operations.
+- **Compare & version history:** Compare the editor with the file on disk. For earlier versions, turn on **Aa → Files → Local version history** before saving. Margin keeps the previous copy on changed saves, up to 10 per path, 100 total and 50 MiB overall. Restoring a copy replaces editor text in an undoable step. Autosave can write it back to disk. A renamed file starts a new history.
+- **Restore tabs:** Enable this under **Aa → Files** to reopen saved files, pins, modes and the active document after a clean quit. Unsaved drafts are excluded. Keep separate backups.
+
 ## 2. Learn the window
 
 ![Read mode with a bookmark, a text highlight, and an annotation](assets/reading.png)
@@ -45,10 +59,10 @@ Dependency installation and building can require network access. Reading and edi
 From left to right:
 
 - **Left sidebar:** Files, folder Search, and the current document's Outline. The Files view also lists open documents.
-- **Center:** the active document. The top toolbar selects Read/Edit/Live/Split. Tabs below the toolbar switch documents.
+- **Center:** the active document. Select Read or Write in the toolbar; Write offers Live, Source and Split. Tabs below the toolbar switch documents.
 - **Right Reading desk:** Reading, Links, and Tags. Open it with the book icon or `Cmd/Ctrl+Shift+L`.
-- **Optional Agent desk:** the robot icon opens local-helper setup in the same right-hand area, replacing the Reading desk while open. It starts disabled; opening setup does not load a model. See the [Agent desk guide](AGENT_DESK.md) before configuring it.
-- **Bottom status bar:** save status, path, cursor information in editing modes, word count, and estimated reading time. Editing modes also expose word-wrap and indentation controls.
+- **Optional Agent desk:** choose **… → Agent desk** to open local-helper setup in the same right-hand area, replacing the Reading desk while open. It starts disabled; opening setup does not load a model. See the [Agent desk guide](AGENT_DESK.md) before configuring it.
+- **Bottom status bar:** reading progress and section navigation in Read; save and cursor details while writing. Editing modes also expose word-wrap and indentation controls.
 
 Use `Cmd/Ctrl+Shift+P` for the command palette when you cannot find an action. Toolbar buttons have descriptive tooltips. `F8` hides surrounding chrome for Focus Mode; press it again to return. Focus Mode and sentence/paragraph writing focus are separate settings.
 
@@ -83,7 +97,7 @@ Margin also accepts OS Open With/file-association requests and file drops. To ma
 | --- | --- | --- |
 | Read | A rendered page with reading tools | Long documents, annotation, presentations |
 | Live | Renders inactive blocks; reveals source around the selection | Writing with immediate visual feedback |
-| Edit | Full Markdown source in CodeMirror | Precise syntax and large documents |
+| Source | Full Markdown source in CodeMirror | Precise syntax and large documents |
 | Split | Source beside a synchronized rendered preview | Checking source against output |
 
 Existing files open in Read mode; newly created drafts start in Live. A mode change does not convert or rewrite the document.
@@ -108,7 +122,7 @@ The default reader uses serif text at 18 px, line height 1.72, and a 760 px maxi
 
 ### Bookmarks and reading position
 
-Open the Reading desk's Reading tab and choose **Bookmark document**, or use `Cmd/Ctrl+Shift+D`. Click a bookmark to reopen it at its saved position. Scroll position and percentage are recorded locally. The percentage describes the page's scroll position, not which words you have actually read; typography changes can shift the exact restored location.
+Open the Reading desk's Reading tab and choose **Bookmark document**, or use `Cmd/Ctrl+Shift+D`. Click a bookmark to reopen it at its saved position. Margin stores the visible passage and its position locally and can fall back to the saved scroll offset. The percentage describes the page's scroll position, not which words you have actually read; typography changes can shift the exact restored location.
 
 Save drafts before relying on a file bookmark. Bookmarks are path-based: moving a file in Finder/Explorer does not automatically migrate its reading metadata. Save As within Margin copies the current reading record to the new path.
 
@@ -117,7 +131,7 @@ Save drafts before relying on a file bookmark. Bookmarks are path-based: moving 
 1. Switch to **Read**.
 2. Select text, including text spanning more than one paragraph if needed.
 3. Choose **Highlight** or **Add note** in the selection toolbar.
-4. In the Reading desk, edit the note or choose yellow, green, or pink.
+4. With **Notes** closed, use **Add note** or click a highlight to edit inline. Open the Reading desk to edit notes or choose yellow, green, or pink.
 5. Click the quoted text to jump back; use its trash button to delete the annotation.
 
 These annotations do not change the Markdown and are not included in HTML/PDF exports. They belong to the local app profile. The app stores the selected quote and surrounding context so it can relocate a highlight after some text edits. If the passage has been removed or changed too much, the note remains available but jumping to it reports that the text changed.
@@ -129,7 +143,7 @@ The Markdown syntax `==marked text==` is different: it is part of the document a
 - Click a heading's chevron to hide its section until the next heading of equal or higher level. The command palette also has expand/collapse-all actions. Collapsed heading IDs are saved with reading metadata.
 - Click a rendered local image to open the image viewer. `+`/`-` zoom, `0` fits, arrow keys change images, and `Esc` closes. Scroll the enlarged image to pan.
 - Press `F5` or choose Present Document. Level 1/2 headings and horizontal rules split slides, except inside code blocks. Right/Down/PageDown/Space advances; Left/Up/PageUp goes back; Home/End jumps to the first/last slide; `Esc` exits. This is a local presentation view, not a slide-file exporter.
-- Task checkboxes in the normal rendered document are editable, including quoted tasks: toggling one changes the Markdown and participates in saving. Each toggle has its own undo step, even before visiting Edit mode. Presentation/export checkboxes are read-only.
+- Tasks are locked in Read by default. Enable **Aa → Files → Interactive tasks in Read**, or use Split, to change a checkbox. Each toggle changes the Markdown and has its own undo step. Presentation/export checkboxes stay read-only.
 
 ## 6. Write and save safely
 
@@ -145,9 +159,9 @@ Autosave is on by default, with a 1.2-second delay after editing stops. It appli
 
 If you type while a close-and-save is still finishing, Margin keeps the tab/window open when newer unsaved text remains. Save again before closing. A preferences-storage warning does not stop editing; settings stay usable for the current session but might not survive a restart.
 
-Read the save indicator. Edited/saving/conflict/error are not equivalent to saved. If a file changes externally while you have edits, autosave pauses and the next manual Save asks whether to overwrite, save a copy, or cancel. Prefer **Save a Copy** when you need to keep both versions. If an unchanged open file is edited by another app, Margin checks on focus and periodically and can reload it automatically. This is conflict detection, not a merge editor or version history.
+Read the save indicator. Edited/saving/conflict/error are not equivalent to saved. If a file changes externally while you have edits, autosave pauses and the next manual Save asks whether to overwrite, save a copy, or cancel. Prefer **Save a Copy** when you need to keep both versions. If an unchanged open file is edited by another app, Margin checks on focus and periodically and can reload it automatically. Use **Compare** to inspect a conflict before deciding. Margin does not merge changes automatically.
 
-Closing an edited tab/window asks you to save, discard, or cancel. A normal quit clears crash-recovery tabs after resolving changes; it does **not** promise to reopen every tab next launch. The selected folder, settings, and durable reading metadata remain. Interrupted exits can restore bounded drafts/tabs from the local recovery snapshot. Recovery is not a backup system; see [Data and security](DATA_AND_SECURITY.md#recovery-is-not-version-history).
+Closing an edited tab/window asks you to save, discard, or cancel. A normal quit clears crash-recovery tabs after resolving changes. **Restore tabs** is separate and off by default. The selected folder, settings, and durable reading metadata remain. Interrupted exits can restore bounded drafts/tabs from the local recovery snapshot. Recovery is not a backup system; see [Data and security](DATA_AND_SECURITY.md#recovery-is-not-version-history).
 
 ## 7. Connect notes
 
@@ -222,7 +236,7 @@ flowchart LR
 ```
 ````
 
-Tables, definitions, strikethrough, subscript, superscript, syntax-highlighted fenced code, and sanitized raw HTML are supported too. Invalid math/diagrams can display an error; correct their source in Edit mode. Raw scripts, executable embeds, and arbitrary HTML styling are not supported.
+Tables, definitions, strikethrough, subscript, superscript, syntax-highlighted fenced code, and sanitized raw HTML are supported too. Invalid math/diagrams can display an error; correct their source in Source mode. Raw scripts, executable embeds, and arbitrary HTML styling are not supported.
 
 For an image, save the document first, then use the Image button or paste/drop image files into the editor. Margin copies supported images into `assets/` beside the saved note and inserts a relative Markdown link. Name collisions use a suffix; existing assets are not overwritten.
 
@@ -239,7 +253,7 @@ Use **File → Export as HTML** or **Export as PDF**. Exports use the current bu
 Choose a separate output file: Margin refuses to export over a document currently open in the window. Local heading and footnote links remain within the rendered document, including embedded note sections.
 
 - HTML bundles styles, supported local images, math fonts, rendered diagrams, and expanded note content. Body fonts use system fallbacks; they are not downloaded or bundled as a custom font family.
-- PDF is generated locally through Electron's print engine, using an A4 page and print styles. Foldable callouts expand for PDF output. It is not a print-dialog/settings UI.
+- Choose **Print preview** to select A4, A5 or Letter, adjust margins, start new pages at level-one headings, and add a running title and page numbers. The preview is continuous; Electron paginates the exported PDF. Foldable callouts expand for print.
 - Wiki links become relative file links where resolution succeeds; linked notes are not all exported as separate pages. An HTML export is not a published website or a portable copy of the entire notebook.
 - Personal highlights, annotations, bookmarks, and reading progress are excluded. Save/backup the original Markdown, images, and app profile separately if you need those.
 - Explicit external links remain user-activated links. Exporting does not fetch remote resources.
@@ -255,7 +269,7 @@ Choose a separate output file: Margin refuses to export over a document currentl
 | Highlight no longer jumps | Its original quote changed; the saved annotation remains in the Reading desk. |
 | Autosave stopped | Conflict/error/read-only/moved file; use manual Save to inspect the conflict or Save As to preserve a copy. |
 | App refuses to quit with a reading-storage warning | Free disk space or remove unneeded annotations/bookmarks; do not force quit if you need unsaved metadata. |
-| Tabs did not reopen after a clean quit | Expected: full-tab restoration is crash recovery, not persistent normal-session history. |
+| Tabs did not reopen after a clean quit | Turn on **Aa → Files → Restore tabs** before quitting. Save drafts first. |
 | Same file has no bookmarks in a different build | Development and packaged apps can use different profiles; paths and profile origin matter. |
 | Spelling unavailable on Windows/Linux | Expected offline limitation, not a missing account/download. |
 

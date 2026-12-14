@@ -92,13 +92,20 @@ If you need to test whether a profile is damaged, first back it up and test with
 
 Do not delete a recovery snapshot until you have saved any recovered unsaved text elsewhere. Preserved `.invalid-*` files may be the only remaining copy of a damaged draft.
 
+## Optional reading and file history in 1.1
+
+- **Restore tabs** records file paths, active selection, pins and modes under `margin:resume:v1` on clean exit, not draft contents. It reopens registered paths from disk. Crash recovery takes priority.
+- **Local version history** saves the previous disk bytes on changed saves to an existing file. It keeps up to 10 revisions per path, 100 overall and 50 MiB across the local `versions/` folder. It is off by default. Disabling stops future capture; existing copies remain on disk. Renamed files do not inherit old history. A failed snapshot can prevent the save. These are unencrypted copies.
+- **Highlights & backups** can export quotes and notes as Markdown, or the whole reading library as JSON. The JSON contains paths and private text. Import merges by path and annotation ID; local notes win. To reconnect a moved file open it normally first, then use **Relink to current file**. Treat all exports and the local profile as private.
+- **Read aloud** uses only voices marked local by the operating environment. With no such voice it stops. There is no network fallback.
+
 ## Recovery is not version history
 
 Recovery snapshots are normally scheduled about one second after tab-state changes. Saved, clean tabs can be reopened from disk, so their full text is not duplicated unnecessarily. Dirty tabs/drafts retain text and, when needed, a saved baseline. Restoring prioritizes unsaved work over clean tabs when memory bounds are reached.
 
 If a dirty recovered file changed on disk while Margin was closed, the restored tab becomes a conflict; it is not silently written over the new disk version. If the original file is missing or cannot be opened, dirty text can return as a pathless recovered draft. Clean missing files can be skipped.
 
-Normal close resolves save/discard decisions and clears the recovery snapshot. A deliberate discard is not an instruction to restore that discarded edit next launch. The app has no historical revision browser, merge tool, or guarantee of recovering keystrokes that never reached its debounce/persistence boundary.
+Normal close resolves save/discard decisions and clears the recovery snapshot. A deliberate discard is not an instruction to restore that discarded edit next launch. Optional version history covers previous saves, not unsaved keystrokes. There is no automatic merge or guarantee of recovering edits made after the last snapshot.
 
 ## Resource limits
 

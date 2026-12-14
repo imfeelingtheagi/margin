@@ -57,6 +57,7 @@ src/
   test/setup.ts            Shared Vitest environment setup
 scripts/
   desktop-smoke.cjs         Real Electron regression workflow
+  studio-qa.cjs             Margin 1.1 desktop workflows in an isolated profile
   reader-qa.cjs             Extended non-AI file/rendering/failure regressions
   agent-smoke.cjs           Deterministic protocol fixture; no real inference
   release-assets.cjs        Tag/version validation and release asset inventory
@@ -81,6 +82,7 @@ Renderer TypeScript uses ES modules. Native Electron and supporting scripts use 
 | --- | --- |
 | `npm test` | Run all Vitest library/component tests once |
 | `npm run test:reader` | Run only non-AI library/component tests; exclude Agent desk tests |
+| `npm run test:studio` | Build and test the 1.1 reader, editing tools, file history, search, rename, export and restored sessions |
 | `npm run test:reader:desktop` | Build, then run extended non-AI native QA with HTTP/fetch blocked |
 | `npm run test:watch` | Run tests interactively while developing |
 | `npm run build` | Type-check renderer code and generate production assets |
@@ -196,11 +198,11 @@ The [release workflow](../.github/workflows/release.yml) builds each platform on
 
 To test the GitHub runners without creating a release, open **Actions → Build Margin release → Run workflow** after the workflow is on the default branch. Download the installers from the run's artifacts. Only a tag push creates a draft.
 
-For the first release, the annotated Git tag is `v1.0` and the app version is `1.0.0`. The workflow also accepts three-part stable tags such as `v1.0.1`; a two-part tag always maps to patch zero. Package and lockfile versions must match the tag. When ready to send the first release to GitHub:
+For Margin 1.1, the annotated Git tag is `v1.1` and the app version is `1.1.0`. The workflow also accepts three-part stable tags such as `v1.0.1`; a two-part tag always maps to patch zero. Package and lockfile versions must match the tag. After creating the annotated tag on the verified release commit, check it and push it with the branch:
 
 ```sh
-git show v1.0 --no-patch
-git push --atomic origin main refs/tags/v1.0
+git show v1.1 --no-patch
+git push --atomic origin main refs/tags/v1.1
 ```
 
 If all four builds and reader checks pass, the workflow verifies the complete seven-file set, writes `SHA256SUMS.txt`, and uploads the files to a draft using the workflow's GitHub token. No personal access token is needed if the repository allows Actions and grants the draft job `contents: write`. Build jobs do not have release write permission.
