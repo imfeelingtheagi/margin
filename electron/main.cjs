@@ -727,6 +727,39 @@ async function writeImportedImage(contents, canonicalDocument, buffer, originalN
 }
 
 async function registerIpc() {
+  const versions = require('./versions.cjs').versionStore(path.join(app.getPath('userData'), 'versions'), readFileSnapshot)
+  const checkOpen = (event, file) => {
+    if (!allowedDocuments.has(file) || !activeDocumentPaths(event.sender).has(file)) throw new Error('Open the file first.')
+  }
+  ipcMain.handle('versions:list', (event, file) => {
+    checkOpen(event, file)
+    return versions.list(file)
+  })
+  ipcMain.handle('versions:read', (event, file, id) => {
+    checkOpen(event, file)
+    return versions.read(file, id)
+  })
+  ipcMain.handle('reading:export', async (event, body, json) => {
+    if (typeof body !== 'string' || body.length > 16 * 1024 * 1024) throw new Error('Reading export too large.')
+    const ext = json ? 'json' : 'md'
+    const choice = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      defaultPath: 'Margin notes.' + ext, filters: [{ name: json ? 'Reading backup' : 'Markdown', extensions: [ext] }],
+    })
+    if (choice.canceled || !choice.filePath) return false
+    const target = await canonicalize(choice.filePath)
+    if (path.extname(target).toLowerCase() !== '.' + ext) throw new Error('Use the selected export extension.')
+    await assertWritableFileTarget(target)
+    assertSaveTargetAvailable(event.sender, target, null)
+    await atomicWrite(target, body)
+    return true
+  })
+  ipcMain.handle('reading:import', async event => {
+    const choice = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      properties: ['openFile'], filters: [{ name: 'Reading backup', extensions: ['json'] }],
+    })
+    if (choice.canceled || !choice.filePaths[0]) return null
+    return (await readFileSnapshot(choice.filePaths[0], 16 * 1024 * 1024)).buffer.toString('utf8')
+  })
   agentHost.register()
   ipcMain.handle('documents:open', async (event) => {
     const parent = BrowserWindow.fromWebContents(event.sender)
@@ -904,6 +937,41 @@ async function registerIpc() {
     }
   })
 
+  ipcMain.handle('workspace:rename', async (event, request) => {
+    const workspace = requireWorkspace(event.sender)
+    const { source, name, expected, mtimeMs, workspaceId } = request
+    if (workspace.id !== workspaceId || typeof name !== 'string' || name !== name.trim()
+        || !/^[^./\\:*?"<>|#%\[\]\x00-\x1f][^/\\:*?"<>|#%\[\]\x00-\x1f]*\.md$/i.test(name)
+        || /^(con|prn|aux|nul|com\d|lpt\d)\./i.test(name) || name.length > 200) throw new Error('Choose a simple Markdown filename ending in .md.')
+    const entry = await resolveWorkspaceEntry(workspace.rootPath, source, 'document')
+    const target = path.join(path.dirname(entry.path), name)
+    const check = () => {
+      checkOpen(event, entry.path)
+      if (requireWorkspace(event.sender) !== workspace) throw new Error('Workspace changed.')
+      assertSaveTargetAvailable(event.sender, target, null)
+    }
+    return enqueueDocumentSave(entry.path, async () => {
+      check()
+      const original = await readDocument(entry.path, { register: false })
+      if (original.content !== expected || original.mtimeMs !== mtimeMs) throw new Error('The note changed on disk. Review it first.')
+      check()
+      // A same-directory hard link fails atomically if the destination already exists.
+      // Never unlink the original if another program replaced it during the move.
+      await fs.link(entry.path, target)
+      const moved = await readDocument(target, { register: false })
+      const [before, after] = await Promise.all([fs.lstat(entry.path), fs.lstat(target)])
+      if (!before.isFile() || !after.isFile() || before.dev !== after.dev || before.ino !== after.ino || moved.content !== expected || before.mtimeMs !== mtimeMs) {
+        throw new Error('A file changed during rename. Both paths were kept; review them in your folder.')
+      }
+      check()
+      await fs.unlink(entry.path)
+      allowedDocuments.delete(entry.path)
+      allowedDocuments.add(moved.path)
+      addRecentDocuments([moved])
+      return moved
+    })
+  })
+
   ipcMain.handle('workspace:create-document', async (event, relativePath) => {
     const workspace = requireWorkspace(event.sender)
     const normalized = normalizeWorkspaceRelativePath(relativePath)
@@ -964,6 +1032,7 @@ async function registerIpc() {
     let claimedTarget = claimSaveTarget(event.sender, targetPath, currentPath)
     try {
       const outcome = await enqueueDocumentSave(targetPath, async () => {
+      if (currentPath && !request.saveAs && !allowedDocuments.has(targetPath)) throw new Error('Reopen this document before saving.')
       if ((!request.saveAs || targetPath === currentPath) && request.expectedMtime != null) {
         const currentStat = await fs.stat(targetPath).catch(() => null)
         const lastInternalWrite = internalWriteTimes.get(targetPath)
@@ -1009,6 +1078,13 @@ async function registerIpc() {
       }
       // Re-read the renderer's live tab set after every dialog and filesystem
       // await; holding the earlier Set would make the Save As guard stale.
+      if (existingTarget && request.history === true && currentPath === targetPath && allowedDocuments.has(targetPath)) {
+        const { buffer, stat } = await readFileSnapshot(targetPath)
+        if (stat.mtimeMs !== existingTarget.mtimeMs) return { status: 'conflict', mtimeMs: stat.mtimeMs }
+        if (!buffer.equals(Buffer.from(output))) await versions.capture(targetPath, buffer)
+        const latest = await fs.stat(targetPath)
+        if (stat.ino !== latest.ino || stat.mtimeMs !== latest.mtimeMs) return { status: 'conflict', mtimeMs: latest.mtimeMs }
+      }
       assertSaveTargetAvailable(event.sender, targetPath, currentPath)
       await atomicWrite(targetPath, output)
       const stat = await fs.stat(targetPath)
@@ -1175,7 +1251,7 @@ async function registerIpc() {
     return { status: 'saved', path: targetPath }
   })
 
-  ipcMain.handle('export:pdf', async (event, { html, suggestedName }) => {
+  ipcMain.handle('export:pdf', async (event, { html, suggestedName, print }) => {
     const parent = BrowserWindow.fromWebContents(event.sender)
     const filePath = await chooseSavePath(parent, null, suggestedName, 'pdf')
     if (!filePath) return { status: 'cancelled' }
@@ -1196,8 +1272,10 @@ async function registerIpc() {
       await exportWindow.webContents.executeJavaScript('document.fonts ? document.fonts.ready : Promise.resolve()')
       const pdf = await exportWindow.webContents.printToPDF({
         printBackground: true,
-        pageSize: 'A4',
-        margins: { top: 0.55, bottom: 0.55, left: 0.6, right: 0.6 },
+        pageSize: ['A4','A5','Letter'].includes(print?.paper) ? print.paper : 'A4',
+        displayHeaderFooter: print?.running === true,
+        headerTemplate: '<div style="font-size:9px;margin:auto" class="title"></div>',
+        footerTemplate: '<div style="font-size:9px;margin:auto"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
         preferCSSPageSize: true,
       })
       assertSaveTargetAvailable(event.sender, targetPath, null)
@@ -1420,7 +1498,10 @@ function createWindow() {
     }
     if (template.length) Menu.buildFromTemplate(template).popup({ window })
   })
-  contents.on('did-start-loading', () => {
+  // The sandboxed print preview can navigate its own frame. Only replacing
+  // the application document invalidates its workspace and recovery epoch.
+  contents.on('did-start-navigation', (details) => {
+    if (!details.isMainFrame || details.isSameDocument) return
     agentHost.clear(contents)
     rendererReadyWindows.delete(window)
     closeSafetyReadyWindows.delete(window)

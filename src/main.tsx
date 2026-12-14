@@ -6,6 +6,7 @@ import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
 import './styles.css'
 import './features.css'
+import './studio.css'
 
 const isLocalBrowserPreview = /^https?:$/.test(window.location.protocol) && ['127.0.0.1', 'localhost'].includes(window.location.hostname)
 if (import.meta.env.DEV || isLocalBrowserPreview) installBrowserPreviewApi()

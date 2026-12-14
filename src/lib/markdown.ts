@@ -289,6 +289,11 @@ function neutralizeImageSources(html: string): string {
   template.innerHTML = html
   template.content.querySelectorAll<HTMLImageElement>('img').forEach((image) => {
     const source = image.getAttribute('src') || image.getAttribute('srcset') || ''
+    const dimensions = image.alt.match(/^(.*)\|(\d{1,4})$/)
+    if (dimensions && +dimensions[2] >= 16 && +dimensions[2] <= 4096) {
+      image.alt = dimensions[1]
+      image.width = +dimensions[2]
+    }
     if (source) image.dataset.marginAssetSource = source
     image.removeAttribute('src')
     image.removeAttribute('srcset')
@@ -542,7 +547,7 @@ img,svg{max-width:100%;height:auto}.mermaid-block{text-align:center;margin:2em a
 `
 
 export async function createExportHtml(content: string, documentPath: string | null, title: string, settings: AppSettings,
-  notes?: { index: NoteIndex; relativePath: string; assetDocumentPath: (path: string) => string | null; expandCallouts?: boolean },
+  notes?: { index: NoteIndex; relativePath: string; assetDocumentPath: (path: string) => string | null; expandCallouts?: boolean; print?: import('../types').PrintOptions },
 ): Promise<string> {
   const { katexExportCss } = await import('./katexExportCss')
   const container = document.createElement('main')
@@ -562,6 +567,10 @@ export async function createExportHtml(content: string, documentPath: string | n
   await enhanceMarkdown(container, documentPath, settings, { interactive: false, assetDocumentPath: notes?.assetDocumentPath })
   container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((input) => { input.disabled = true })
   if (notes?.expandCallouts) container.querySelectorAll<HTMLDetailsElement>('details.markdown-callout').forEach((details) => { details.open = true })
+  const print = notes?.print
+  const paper = print?.paper === 'Letter' || print?.paper === 'A5' ? print.paper : 'A4'
+  const mm = Math.min(32, Math.max(10, Number(print?.margin) || 16))
+  const layout = print ? `@page{size:${paper};margin:${mm}mm} @media print {h1,h2,h3{break-after:avoid}${print.chapters ? 'h1:not(:first-child){break-before:page}' : ''}}` : ''
   const palette = paletteFor(settings)
   const fonts = {
     serif: "Iowan Old Style, Charter, 'Palatino Linotype', Georgia, serif",
@@ -573,6 +582,6 @@ export async function createExportHtml(content: string, documentPath: string | n
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">
 <title>${escapeHtml(title)}</title><style>
 :root{--reader-bg:${palette.background};--reader-text:${palette.text};--reader-accent:${palette.accent};--reader-font:${fonts[settings.readerFont]};--reader-size:${settings.fontSize}px;--reader-leading:${settings.lineHeight};--reader-width:${settings.contentWidth}px}
-${exportBaseCss}\n${katexExportCss}\n${highlightCssSource}
+${exportBaseCss}\n${katexExportCss}\n${highlightCssSource}\n${layout}
 </style></head><body>${container.outerHTML}</body></html>`
 }

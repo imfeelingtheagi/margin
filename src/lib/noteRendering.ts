@@ -24,7 +24,7 @@ export function enhanceNotes(container: HTMLElement, index: NoteIndex, fromPath:
       anchor.dataset.marginNoteOrigin = fromPath
       anchor.dataset.marginNoteKind = wiki == null ? 'markdown' : 'wiki'
       anchor.classList.toggle('is-unresolved', !resolved)
-      anchor.title = resolved ? resolved.note.relativePath : `Note not found: ${wiki ?? href}`
+      anchor.title = resolved ? resolved.note.relativePath + '\n' + resolved.note.content.slice(0,280).trim() : `Note not found: ${wiki ?? href}`
     }
   }
   for (const placeholder of container.querySelectorAll<HTMLElement>('[data-margin-embed]')) {

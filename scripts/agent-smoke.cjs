@@ -62,6 +62,7 @@ async function run() {
     await page.getByRole('button', { name: 'Settings', exact: true }).click()
     await page.getByRole('switch', { name: 'Autosave files', exact: true }).click()
     await page.getByRole('button', { name: 'Close settings', exact: true }).click()
+    await page.getByRole('button', { name: 'More actions', exact: true }).click()
     await page.getByRole('button', { name: 'Agent desk', exact: true }).click()
     await page.getByText('Disabled · configure a local model', { exact: true }).waitFor()
     assert.equal(requests.length, 0)

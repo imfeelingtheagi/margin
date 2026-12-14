@@ -73,6 +73,7 @@ async function capture() {
     }
     const writeManifest = () => fs.writeFile(manifestFile, JSON.stringify({ formatVersion: 1, captures: { ...previous, ...captures } }, null, 2) + '\n')
     const captureAgentSetup = async () => {
+      await page.getByRole('button', { name: 'More actions', exact: true }).click()
       await page.getByRole('button', { name: 'Agent desk', exact: true }).click()
       await page.getByText('Disabled · configure a local model', { exact: true }).waitFor()
       await page.getByText('Offline setup instructions', { exact: true }).click()
@@ -110,7 +111,7 @@ async function capture() {
     await page.getByRole('button', { name: 'Reading tools and connections', exact: true }).click()
     await page.getByRole('link', { name: 'The quiet workspace', exact: true }).click()
     await page.getByRole('tab', { name: 'Links', exact: true }).click()
-    await page.getByRole('button', { name: 'Live edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Write', exact: true }).click()
     await page.locator('.live-editor.is-active .cm-live-block table').waitFor()
     await page.locator('.live-editor.is-active .cm-live-block p').filter({ hasText: /^A folder becomes/ }).click()
     await shot('live')
@@ -118,6 +119,7 @@ async function capture() {
     await page.locator('.document-stack.mode-split').waitFor()
     await page.getByRole('button', { name: 'Close reading tools', exact: true }).click()
     await shot('split')
+    await page.getByRole('button', { name: 'More actions', exact: true }).click()
     await page.getByRole('button', { name: 'Note graph', exact: true }).click()
     await page.locator('.graph-node').first().waitFor()
     for (let i = 0; i < 3; i += 1) await page.getByRole('button', { name: 'Zoom graph in', exact: true }).click()

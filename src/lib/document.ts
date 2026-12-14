@@ -29,7 +29,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorIndentWithTabs: false,
   autosave: true,
   autosaveDelay: 1200,
-  outlineOpen: true,
+  outlineOpen: false,
+  sidebarWidth: 260,
+  deskWidth: 296,
+  uiScale: 100,
+  highContrast: false,
+  reduceMotion: false,
+  ruler: false,
+  spacedText: false,
+  interactiveTasks: false,
+  restoreTabs: false,
+  history: false,
 }
 
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -68,6 +78,16 @@ export function normalizeSettings(value: unknown): AppSettings {
     editorIndentWithTabs: typeof input.editorIndentWithTabs === 'boolean' ? input.editorIndentWithTabs : DEFAULT_SETTINGS.editorIndentWithTabs,
     autosave: typeof input.autosave === 'boolean' ? input.autosave : DEFAULT_SETTINGS.autosave,
     autosaveDelay: boundedNumber(input.autosaveDelay, 300, 10_000, DEFAULT_SETTINGS.autosaveDelay),
+    sidebarWidth: boundedNumber(input.sidebarWidth, 205, 440, DEFAULT_SETTINGS.sidebarWidth),
+    deskWidth: boundedNumber(input.deskWidth, 205, 440, DEFAULT_SETTINGS.deskWidth),
+    uiScale: boundedNumber(input.uiScale, 90, 140, DEFAULT_SETTINGS.uiScale),
+    highContrast: input.highContrast === true,
+    reduceMotion: input.reduceMotion === true,
+    ruler: input.ruler === true,
+    spacedText: input.spacedText === true,
+    interactiveTasks: input.interactiveTasks === true,
+    restoreTabs: input.restoreTabs === true,
+    history: input.history === true,
     outlineOpen: typeof input.outlineOpen === 'boolean' ? input.outlineOpen : DEFAULT_SETTINGS.outlineOpen,
   }
 }

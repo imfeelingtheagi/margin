@@ -44,6 +44,7 @@ export interface DocumentTab {
   bom: boolean
   mode: DocumentMode
   saveState: SaveState
+  pinned?: boolean
   revision: number
   cursorLine: number
   cursorColumn: number
@@ -158,6 +159,16 @@ export interface AppSettings {
   autosave: boolean
   autosaveDelay: number
   outlineOpen: boolean
+  sidebarWidth: number
+  deskWidth: number
+  highContrast: boolean
+  uiScale: number
+  reduceMotion: boolean
+  ruler: boolean
+  spacedText: boolean
+  interactiveTasks: boolean
+  restoreTabs: boolean
+  history: boolean
 }
 
 export interface SaveRequest {
@@ -169,6 +180,7 @@ export interface SaveRequest {
   bom: boolean
   saveAs?: boolean
   silent?: boolean
+  history?: boolean
 }
 
 export type SaveResult =
@@ -192,7 +204,20 @@ export interface RecoverySessionResult {
   warning?: string
 }
 
+export interface PrintOptions {
+  paper: 'A4' | 'Letter' | 'A5'
+  margin: number
+  chapters: boolean
+  running: boolean
+}
+export interface Version { id: string; time: number; size: number }
+
 export interface MarginApi extends AgentApi {
+  listVersions: (path: string) => Promise<Version[]>
+  readVersion: (path: string, id: string) => Promise<string>
+  renameNote: (request: { workspaceId: string; source: string; name: string; expected: string; mtimeMs: number }) => Promise<OpenedDocument>
+  exportNotes: (body: string, json: boolean) => Promise<boolean>
+  importNotes: () => Promise<string | null>
   openDocuments: () => Promise<OpenDocumentsResult>
   saveDocument: (request: SaveRequest) => Promise<SaveResult>
   readDocument: (filePath: string) => Promise<OpenedDocument>
@@ -213,7 +238,7 @@ export interface MarginApi extends AgentApi {
   searchWorkspace: (request: WorkspaceSearchRequest) => Promise<WorkspaceSearchResult>
   cancelWorkspaceSearch: () => void
   exportHtml: (request: { html: string; suggestedName: string }) => Promise<ExportResult>
-  exportPdf: (request: { html: string; suggestedName: string }) => Promise<ExportResult>
+  exportPdf: (request: { html: string; suggestedName: string; print?: PrintOptions }) => Promise<ExportResult>
   confirmClose: (name: string) => Promise<'save' | 'discard' | 'cancel'>
   loadSession: () => Promise<RecoverySessionResult>
   saveSession: (tabs: DocumentTab[], generation?: number) => Promise<void>

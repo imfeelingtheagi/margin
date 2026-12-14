@@ -7,6 +7,7 @@ export interface ReadingRecord {
   path: string | null
   name: string
   bookmarked: boolean
+  place?: { index: number; quote: string; fraction: number }
   scrollTop: number
   progress: number
   collapsed: string[]
@@ -21,9 +22,9 @@ export const emptyReadingRecord = (tab: Pick<DocumentTab, 'id' | 'path' | 'name'
   scrollTop: 0, progress: 0, collapsed: [], annotations: [], updatedAt: Date.now(),
 })
 
-export function loadReadingLibrary(): ReadingLibrary {
+export function loadReadingLibrary(rawBackup?: string): ReadingLibrary {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY) || '{}'
+    const raw = rawBackup ?? (window.localStorage.getItem(STORAGE_KEY) || '{}')
     if (raw.length > 4 * 1024 * 1024) return {}
     const value: unknown = JSON.parse(raw)
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
@@ -35,6 +36,8 @@ export function loadReadingLibrary(): ReadingLibrary {
       library[key] = {
         key, path: typeof record.path === 'string' ? record.path : null,
         name: record.name.slice(0, 512), bookmarked: record.bookmarked === true,
+        place: record.place && Number.isSafeInteger(record.place.index) && Number.isFinite(record.place.fraction) && typeof record.place.quote === 'string'
+          ? { index: record.place.index, quote: record.place.quote.slice(0, 96), fraction: Math.max(-1, Math.min(1, record.place.fraction)) } : undefined,
         scrollTop: Number.isFinite(record.scrollTop) ? Math.max(0, record.scrollTop!) : 0,
         progress: Number.isFinite(record.progress) ? Math.min(1, Math.max(0, record.progress!)) : 0,
         collapsed: Array.isArray(record.collapsed) ? record.collapsed.filter((id): id is string => typeof id === 'string').slice(0, 1000) : [],
@@ -145,6 +148,7 @@ export function applyAnnotations(container: HTMLElement, annotations: Annotation
   })
   parents.forEach((parent) => parent.normalize())
   const found = new Set<string>()
+  if (!annotations.length) return found
   const { text, nodes } = textMap(container)
   const plans = annotations.flatMap((annotation) => {
     const at = locateAnchor(text, annotation)
@@ -165,6 +169,9 @@ export function applyAnnotations(container: HTMLElement, annotations: Annotation
         const mark = document.createElement('mark')
         mark.dataset.marginAnnotation = annotation.id
         mark.className = `reading-highlight highlight-${annotation.color}`
+        mark.tabIndex = 0
+        mark.setAttribute('role', 'button')
+        mark.setAttribute('aria-label', 'Highlight: ' + annotation.quote.slice(0, 120) + (annotation.note ? ' · ' + annotation.note : ''))
         mark.title = annotation.note || 'Highlight'
         mark.append(segment)
         segment = mark

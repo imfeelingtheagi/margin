@@ -35,7 +35,9 @@ describe('MarkdownPreview', () => {
       mode: 'read' as const,
     }
     const onToggleTask = vi.fn()
-    render(<MarkdownPreview tab={tab} active settings={DEFAULT_SETTINGS} onToggleTask={onToggleTask} />)
+    const {rerender}=render(<MarkdownPreview tab={tab} active settings={DEFAULT_SETTINGS} onToggleTask={onToggleTask} />)
+    expect(screen.getByRole('checkbox', {name:'Ship the preview'})).toBeDisabled()
+    rerender(<MarkdownPreview tab={tab} active settings={{...DEFAULT_SETTINGS, interactiveTasks:true}} onToggleTask={onToggleTask} />)
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Ship the preview' }))
 

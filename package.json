@@ -1,6 +1,6 @@
 {
   "name": "margin-markdown",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A calm, local-first Markdown reader and editor for the desktop.",
   "desktopName": "margin",
@@ -25,6 +25,7 @@
     "test:reader:desktop": "npm run build && node scripts/reader-qa.cjs",
     "test:desktop": "npm run build && node scripts/desktop-smoke.cjs",
     "test:agent": "npm run build && node scripts/agent-smoke.cjs",
+    "test:studio": "npm run build && node scripts/studio-qa.cjs",
     "test:watch": "vitest",
     "package": "npm run build && electron-builder --publish never",
     "package:dir": "npm run build && electron-builder --dir --publish never"

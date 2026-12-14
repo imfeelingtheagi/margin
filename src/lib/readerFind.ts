@@ -89,6 +89,6 @@ export function activateReaderFindMatch(matches: HTMLElement[], index: number): 
   const match = matches[normalizedIndex]
   for (const fragment of matchFragments.get(match) || [match]) fragment.classList.add('is-current')
   match.setAttribute('aria-current', 'true')
-  match.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  match.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reduced==='true' ? 'instant' : 'smooth', block: 'center' })
   return normalizedIndex
 }

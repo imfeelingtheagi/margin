@@ -43,12 +43,19 @@ export const EditorPane = memo(function EditorPane({
   const theme = useMemo(() => editorViewTheme(dark, settings), [
     dark, settings.editorContentWidth, settings.editorFont, settings.editorFontSize, settings.editorLineHeight,
   ])
+  const notesRef=useRef(notes)
+  const openRef=useRef(onOpenNote)
+  notesRef.current=notes
+  openRef.current=onOpenNote
+  // Keep completion state and the editor configuration stable as the user types.
+  const liveNotes=tab.mode==='live' && tab.content.length<=MAX_LIVE_DOCUMENT_LENGTH && /!\[\[/.test(tab.content) ? notes : null
   const extensions = useMemo(() => [
     markdown({ base: markdownLanguage, codeLanguages: languages }),
     keymap.of([markdownTableTabBinding, indentWithTab, ...searchKeymap]),
     EditorState.tabSize.of(settings.editorTabSize),
     indentUnit.of(settings.editorIndentWithTabs ? '\t' : ' '.repeat(settings.editorTabSize)),
     EditorView.contentAttributes.of({
+      'aria-label': 'Markdown editor',
       spellcheck: settings.editorSpellcheck ? 'true' : 'false',
       autocapitalize: settings.editorSpellcheck ? 'sentences' : 'off',
       autocorrect: settings.editorSpellcheck ? 'on' : 'off',
@@ -57,14 +64,24 @@ export const EditorPane = memo(function EditorPane({
     settings.editorShowWhitespace ? highlightWhitespace() : [],
     settings.editorTypewriterMode ? typewriterMode() : [],
     settings.editorFocus !== 'off' ? writingFocus(settings.editorFocus) : [],
-    tab.mode === 'live' ? livePreview({ settings, path: tab.path, notes, relativePath, assetDocumentPath, onOpenNote }) : [],
+    tab.mode === 'live' ? livePreview({ settings, path: tab.path, get notes(){return notesRef.current}, relativePath, assetDocumentPath, onOpenNote:(...args)=>openRef.current(...args) }) : [],
     markdownLanguage.data.of({ autocomplete: (context: CompletionContext) => {
+      const command = context.matchBefore(/\/[a-z]*$/i)
+      if (command && !context.state.sliceDoc(context.state.doc.lineAt(context.pos).from, command.from).trim()) {
+        return { from: command.from, options: [
+          { label: '/table', apply: '| Name | Value |\n| --- | --- |\n|  |  |\n' },
+          { label: '/diagram', apply: '```mermaid\nflowchart LR\n  A --> B\n```\n' },
+          { label: '/callout', apply: '> [!NOTE]\n> ' },
+          { label: '/code', apply: '```\n\n```\n' },
+          { label: '/task', apply: '- [ ] ' },
+        ], validFor: /^\/[a-z]*$/i }
+      }
       const match = context.matchBefore(/!?(?:\[\[)[^\]\n]*/)
       if (!match) return null
       const from = match.from + (match.text.startsWith('!') ? 3 : 2)
       return {
         from,
-        options: notes.notes.slice(0, 2000).map((note) => ({
+        options: notesRef.current.notes.slice(0, 2000).map((note) => ({
           label: noteStem(note.relativePath), displayLabel: note.title, detail: note.relativePath, type: 'text',
           apply: (view: EditorView, _completion: unknown, start: number, end: number) => {
             const closing = view.state.sliceDoc(end, end + 2) === ']]' ? end + 2 : end
@@ -116,7 +133,7 @@ export const EditorPane = memo(function EditorPane({
   ], [
     settings.editorIndentWithTabs, settings.editorShowWhitespace, settings.editorSpellcheck,
     onImportImages, onScroll, settings.editorTabSize, settings.editorTypewriterMode, settings.editorWordWrap, tab.id,
-    tab.mode, tab.path, settings.editorFocus, notes, relativePath, assetDocumentPath, onOpenNote,
+    tab.mode, tab.path, settings.editorFocus, liveNotes, relativePath, assetDocumentPath,
     settings.readerTheme, settings.readerFont,
     settings.uiTheme,
   ])

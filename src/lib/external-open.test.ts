@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -42,8 +43,8 @@ describe('external file argument parsing', () => {
       'Notes/project plan.md',
       '日本語.md',
     ], { isPackaged: true, cwd: '/Users/example' })).toEqual([
-      '/Users/example/Notes/project plan.md',
-      '/Users/example/日本語.md',
+      resolve('/Users/example/Notes/project plan.md'),
+      resolve('/Users/example/日本語.md'),
     ])
   })
 
@@ -54,8 +55,8 @@ describe('external file argument parsing', () => {
       './one.md',
       '/tmp/two.markdown',
     ], { isPackaged: false, cwd: '/workspace/margin' })).toEqual([
-      '/workspace/margin/one.md',
-      '/tmp/two.markdown',
+      resolve('/workspace/margin/one.md'),
+      resolve('/tmp/two.markdown'),
     ])
   })
 
@@ -66,7 +67,7 @@ describe('external file argument parsing', () => {
       '--inspect-port',
       '/tmp/page.html',
       null,
-    ], '/workspace')).toEqual(['/tmp/note.md'])
+    ], '/workspace')).toEqual([resolve('/tmp/note.md')])
   })
 
   it('accepts Windows drive and UNC document paths without treating them as URL schemes', () => {
@@ -114,7 +115,7 @@ describe('settled document reads', () => {
 
 describe('relative document links', () => {
   it('resolves Markdown and text files within the source folder', () => {
-    expect(resolveLinkedDocumentPath('/notes/index.md', 'details/next.markdown#section')).toBe('/notes/details/next.markdown')
+    expect(resolveLinkedDocumentPath('/notes/index.md', 'details/next.markdown#section')).toBe(resolve('/notes/details/next.markdown'))
   })
 
   it('blocks parent traversal, absolute paths, and unsupported file types', () => {
@@ -144,7 +145,7 @@ describe('external open coordinator', () => {
     coordinator.setRendererReady(target)
     await coordinator.flush()
     expect(delivered).toEqual([{
-      documents: [{ path: '/tmp/one.md' }, { path: '/tmp/two.md' }],
+      documents: [{ path: resolve('/tmp/one.md') }, { path: resolve('/tmp/two.md') }],
       errors: [],
     }])
     expect(coordinator.pendingCount()).toBe(0)

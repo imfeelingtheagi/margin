@@ -3,6 +3,9 @@ import {
   Image, Italic, Link, List, ListOrdered, PanelLeft, Palette, PencilLine, Quote,
   Redo2, Save, Search, Sigma, Strikethrough, Table2, Undo2, Workflow, Sparkles, BookMarked, Network, Presentation, ArrowLeft, ArrowRight, Bot,
 } from 'lucide-react'
+import { MoreHorizontal, Command, FileText, Headphones } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { toolEntries, type Tool } from '../lib/tools'
 import type { DocumentMode } from '../types'
 
 export type FormatAction =
@@ -12,6 +15,12 @@ export type FormatAction =
   | 'math' | 'mermaid'
 
 interface ToolbarProps {
+  selected: boolean
+  onTool: (id:Tool)=>void
+  unavailable: (id:Tool)=>boolean
+  onPalette: ()=>void
+  onSpeech: ()=>void
+  speaking: boolean
   mode: DocumentMode
   hasDocument: boolean
   outlineOpen: boolean
@@ -46,6 +55,23 @@ const IconButton = ({ label, children, onClick, disabled = false }: {
 )
 
 export function Toolbar(props: ToolbarProps) {
+  const [more,setMore]=useState(false)
+  const pop=useRef<HTMLDivElement>(null)
+  const trigger=useRef<HTMLButtonElement>(null)
+  useEffect(()=>{
+    if (!more) return
+    const dismiss=(event:Event)=>{ if (!pop.current?.contains(event.target as Node)) setMore(false) }
+    const escape=(event:KeyboardEvent)=>{ if(event.key==='Escape'){event.preventDefault();setMore(false);trigger.current?.focus()} }
+    document.addEventListener('pointerdown',dismiss)
+    document.addEventListener('focusin',dismiss)
+    document.addEventListener('keydown',escape)
+    return ()=>{
+      document.removeEventListener('pointerdown',dismiss)
+      document.removeEventListener('focusin',dismiss)
+      document.removeEventListener('keydown',escape)
+    }
+  },[more])
+  const writing = props.mode!=='read' && props.hasDocument
   const formatButtons: Array<[FormatAction, string, React.ReactNode]> = [
     ['undo', 'Undo', <Undo2 />], ['redo', 'Redo', <Redo2 />],
     ['bold', 'Bold', <Bold />], ['italic', 'Italic', <Italic />], ['strike', 'Strikethrough', <Strikethrough />],
@@ -66,45 +92,51 @@ export function Toolbar(props: ToolbarProps) {
           <IconButton label={props.outlineOpen ? 'Hide sidebar' : 'Show sidebar'} onClick={props.onOutline}>
             <PanelLeft />
           </IconButton>
-          <span className="toolbar-divider" />
-          <IconButton label="New document" onClick={props.onNew}><FilePlus2 /></IconButton>
           <IconButton label="Open file" onClick={props.onOpen}><FolderOpen /></IconButton>
-          <IconButton label={props.workspaceOpen ? 'Choose another folder' : 'Open folder'} onClick={props.onOpenWorkspace}><FolderTree /></IconButton>
-          <IconButton label="Save" onClick={props.onSave} disabled={!props.hasDocument}><Save /></IconButton>
+          {!props.hasDocument && <>
+            <IconButton label="New document" onClick={props.onNew}><FilePlus2/></IconButton>
+            <IconButton label={props.workspaceOpen?'Choose another folder':'Open folder'} onClick={props.onOpenWorkspace}><FolderTree/></IconButton>
+          </>}
+          {writing && <IconButton label="Save" onClick={props.onSave}><Save/></IconButton>}
         </div>
-
         <div className="mode-switch no-drag" role="group" aria-label="Document mode">
-          <button aria-label="Read" aria-pressed={props.mode === 'read'} className={props.mode === 'read' ? 'is-active' : ''} onClick={() => props.onMode('read')} disabled={!props.hasDocument}>
-            <Eye /> <span>Read</span>
-          </button>
-          <button aria-label="Edit" aria-pressed={props.mode === 'edit'} className={props.mode === 'edit' ? 'is-active' : ''} onClick={() => props.onMode('edit')} disabled={!props.hasDocument}>
-            <PencilLine /> <span>Edit</span>
-          </button>
-          <button aria-label="Live edit" aria-pressed={props.mode === 'live'} className={props.mode === 'live' ? 'is-active' : ''} onClick={() => props.onMode('live')} disabled={!props.hasDocument}>
-            <Sparkles /> <span>Live</span>
-          </button>
-          <button aria-label="Split" aria-pressed={props.mode === 'split'} className={props.mode === 'split' ? 'is-active' : ''} onClick={() => props.onMode('split')} disabled={!props.hasDocument}>
-            <Columns2 /> <span>Split</span>
-          </button>
+          <button aria-label="Read" aria-pressed={!writing} className={!writing?'is-active':''} onClick={()=>props.onMode('read')} disabled={!props.hasDocument}><Eye/> Read</button>
+          <button aria-label="Write" aria-pressed={writing} className={writing?'is-active':''} onClick={()=>props.onMode('live')} disabled={!props.hasDocument}><PencilLine/> Write</button>
         </div>
-
         <div className="toolbar-group toolbar-group-end no-drag">
-          <button className={`icon-button ${props.agentOpen ? 'is-active' : ''}`} title="Agent desk · local reading and writing helper" aria-label="Agent desk" aria-pressed={props.agentOpen} onClick={props.onAgent}><Bot /></button>
-          <IconButton label="Present document" onClick={props.onPresent} disabled={!props.hasDocument}><Presentation /></IconButton>
-          <IconButton label="Note graph" onClick={props.onGraph}><Network /></IconButton>
-          <button className={`icon-button ${props.readingToolsOpen ? 'is-active' : ''}`} title="Reading tools and connections" aria-label="Reading tools and connections" aria-pressed={props.readingToolsOpen} onClick={props.onReadingTools}><BookMarked /></button>
-          <IconButton label="Find" onClick={props.onFind} disabled={!props.hasDocument}><Search /></IconButton>
-          <IconButton label="Settings" onClick={props.onAppearance}><Palette /></IconButton>
+          {!writing && props.hasDocument && <button className="icon-button" aria-pressed={props.speaking} aria-label={props.speaking?'Stop reading':'Read aloud'} title="Read aloud · local voice" onClick={props.onSpeech}><Headphones/></button>}
+          <IconButton label="Find" onClick={props.onFind} disabled={!props.hasDocument}><Search/></IconButton>
+          <button className="icon-button type-button" aria-label="Settings" title="Reading style and settings" onClick={props.onAppearance}>Aa</button>
+          <button className="notes-button" aria-label="Reading tools and connections" title="Reading tools and connections" aria-pressed={props.readingToolsOpen} onClick={props.onReadingTools}><BookMarked/><span>Notes</span></button>
+          <div className="more-wrap" ref={pop}>
+            <button ref={trigger} className="icon-button" aria-label="More actions" title="More actions" aria-expanded={more} onClick={()=>setMore(!more)}><MoreHorizontal/></button>
+            {more && <div className="more-panel" role="group" aria-label="More actions" onClick={event=>{
+              if ((event.target as Element).closest('button')) {setMore(false); trigger.current?.focus()}
+            }}>
+              <button onClick={props.onPalette}><Command/>Command palette</button>
+              {props.hasDocument && <button onClick={props.onOpenWorkspace}><FolderTree/>Open folder</button>}
+              {toolEntries.map(([id,label])=><button key={id} disabled={props.unavailable(id)} onClick={()=>props.onTool(id)}><FileText/>{label}</button>)}
+              <button onClick={props.onPresent} disabled={!props.hasDocument}><Presentation/>Present document</button>
+              <button onClick={props.onGraph}><Network/>Note graph</button>
+              <button onClick={props.onAgent} aria-pressed={props.agentOpen}><Bot/>Agent desk</button>
+            </div>}
+          </div>
         </div>
       </header>
 
       {props.mode !== 'read' && props.hasDocument && (
         <div className="format-toolbar" role="toolbar" aria-label="Markdown formatting">
-          {formatButtons.map(([action, label, icon], index) => (
+          <div className="write-layout">
+            <button aria-label="Live edit" aria-pressed={props.mode==='live'} onClick={()=>props.onMode('live')}>Live</button>
+            <button aria-label="Source" aria-pressed={props.mode==='edit'} onClick={()=>props.onMode('edit')}>Source</button>
+            <button aria-label="Split" aria-pressed={props.mode==='split'} onClick={()=>props.onMode('split')}>Split</button>
+          </div>
+          {formatButtons.filter(([action])=>!props.selected || ['undo','redo','bold','italic','strike','link','quote','code','heading1','heading2','list','ordered','task'].includes(action)).map(([action, label, icon], index) => (
             <span className={(index === 2 || index === 5 || index === 7 || index === 13 || index === 15) ? 'format-break' : ''} key={action}>
               <IconButton label={label} onClick={() => props.onFormat(action)}>{icon}</IconButton>
             </span>
           ))}
+          {!props.selected && <button className="grid-tool" onClick={()=>props.onTool('grid')}>Grid</button>}
         </div>
       )}
     </>

@@ -82,9 +82,11 @@ jobs:
             export MARGIN_TEST_NO_SANDBOX=1
             xvfb-run -a -s '-screen 0 1440x1000x24' node scripts/desktop-smoke.cjs
             xvfb-run -a -s '-screen 0 1440x1000x24' node scripts/reader-qa.cjs
+            xvfb-run -a -s '-screen 0 1440x1000x24' node scripts/studio-qa.cjs
           else
             node scripts/desktop-smoke.cjs
             node scripts/reader-qa.cjs
+            node scripts/studio-qa.cjs
           fi
       - name: Stage exact installer set
         env:

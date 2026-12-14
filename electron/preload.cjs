@@ -32,6 +32,11 @@ contextBridge.exposeInMainWorld('margin', {
     ipcRenderer.on('agent:event', listener)
     return () => ipcRenderer.removeListener('agent:event', listener)
   },
+  listVersions: (file) => ipcRenderer.invoke('versions:list', file),
+  readVersion: (file, id) => ipcRenderer.invoke('versions:read', file, id),
+  renameNote: (request) => ipcRenderer.invoke('workspace:rename', request),
+  exportNotes: (body, json) => ipcRenderer.invoke('reading:export', body, json),
+  importNotes: () => ipcRenderer.invoke('reading:import'),
   openDocuments: () => ipcRenderer.invoke('documents:open'),
   saveDocument: (request) => ipcRenderer.invoke('documents:save', request),
   readDocument: (filePath) => ipcRenderer.invoke('documents:read', filePath),

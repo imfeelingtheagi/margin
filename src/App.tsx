@@ -4,8 +4,16 @@ import { gotoLine, openSearchPanel } from '@codemirror/search'
 import { redo, undo } from '@codemirror/commands'
 import {
   BookOpen, Check, CircleAlert, FilePlus2, FolderOpen, FolderTree, Keyboard,
-  LocateFixed, Search, X,
+  LocateFixed, Search, X, Pin, ChevronDown,
 } from 'lucide-react'
+import { motion, useLocalSpeech } from './lib/reader'
+import { SESSION, resumeTabs, tabSession } from './lib/library'
+import { toolEntries, type Tool } from './lib/tools'
+import type { Revision } from './lib/revisions'
+import type { PrintOptions } from './types'
+import { version } from '../package.json'
+import { SectionNav } from './components/SectionNav'
+import { Resize } from './components/Resize'
 import { AppearancePanel } from './components/AppearancePanel'
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette'
 import { MarkdownPreview } from './components/MarkdownPreview'
@@ -32,6 +40,7 @@ import type {
 type DialogName = 'about' | 'shortcuts' | null
 type Toast = { id: number; message: string; tone: 'neutral' | 'success' | 'error' }
 
+const Workbench = lazy(() => import('./components/Workbench'))
 const EditorPane = lazy(async () => {
   const module = await import('./components/EditorPane')
   return { default: module.EditorPane }
@@ -50,6 +59,7 @@ export default function App() {
     const loaded = loadSettings()
     return isMacPlatform() ? loaded : { ...loaded, editorSpellcheck: false }
   })
+  const [tool, setTool] = useState<Tool | null>(null)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [quickOpenOpen, setQuickOpenOpen] = useState(false)
@@ -71,6 +81,7 @@ export default function App() {
   const readingUiTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const readingStorageWarning = useRef(false)
   const preferenceStorageWarnings = useRef(new Set<string>())
+  const [inlineNote,setInlineNote]=useState<{tab:string;id:string}|null>(null)
   const [readingToolsOpen, setReadingToolsOpen] = useState(false)
   const [agentOpen, setAgentOpen] = useState(false)
   const [agentSelection, setAgentSelection] = useState<AgentSelection | null>(null)
@@ -115,7 +126,7 @@ export default function App() {
   const editorViews = useRef(new Map<string, EditorView>())
   const pendingPreviewTasks = useRef(new Map<string, Array<{ line: number; checked: boolean }>>())
   const [previewEditorIds, setPreviewEditorIds] = useState<Set<string>>(() => new Set())
-  const pendingAgentEdits = useRef(new Map<string, { expected: string; path: string | null; from: number; to: number; insert: string; resolve: () => void; reject: (error: Error) => void }>())
+  const pendingEdits = useRef(new Map<string, { expected: string; path: string | null; from: number; to: number; insert: string; resolve: () => void; reject: (error: Error) => void }>())
   const pendingEditorFind = useRef(new Set<string>())
   const pendingEditorFormat = useRef(new Map<string, FormatAction | string>())
   const pendingEditorReveal = useRef(new Map<string, { line: number; column: number }>())
@@ -190,7 +201,7 @@ export default function App() {
     setFocusMode(false)
   }, [])
   const workspaceSearchState = useMemo<{ buffers: WorkspaceBuffer[]; excludedPaths: string[] }>(() => {
-    if (!workspace || sidebarView !== 'search') return { buffers: [], excludedPaths: [] }
+    if (!workspace || (sidebarView !== 'search' && tool !== 'search')) return { buffers: [], excludedPaths: [] }
     let totalBytes = 0
     const buffers: WorkspaceBuffer[] = []
     const excludedPaths: string[] = []
@@ -214,7 +225,7 @@ export default function App() {
     // high-frequency cursor/scroll persistence. Exact UTF-8 sizing is deferred
     // until the user pauses, instead of rescanning large buffers on each key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, debouncedWorkspaceBufferKey, sidebarView, workspace?.rootPath])
+  }, [activeId, debouncedWorkspaceBufferKey, sidebarView, workspace?.rootPath, tool])
   const darkInterface = useDarkInterface(settings.uiTheme)
 
   const showToast = useCallback((message: string, tone: Toast['tone'] = 'neutral') => {
@@ -223,6 +234,7 @@ export default function App() {
     window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 3200)
   }, [])
 
+  const speech=useLocalSpeech((activeId||'')+activeMode,showToast)
   const persistPreference = useCallback((key: string, value: string | null) => {
     try {
       if (value == null) localStorage.removeItem(key)
@@ -336,19 +348,19 @@ export default function App() {
     setReadingToolsOpen(false); setAgentOpen(true); setFocusMode(false)
   }, [captureAgentSelection])
 
-  const editFromAgent = useCallback(async (id: string, expected: string, from: number, to: number, insert: string, expectedPath: string | null) => {
+  const applyEditorChange = useCallback(async (id: string, expected: string, from: number, to: number, insert: string, expectedPath: string | null) => {
     const tab = tabsRef.current.find((item) => item.id === id)
     if (!tab || tab.path !== expectedPath || tab.content !== expected || closingRef.current || closingTabsRef.current.has(id)) throw new Error('The document changed or closed. Your newer edits were preserved.')
     setActiveId(id); updateTab(id, { mode: 'edit' })
     const view = editorViews.current.get(id)
     if (view) {
       if (view.state.doc.toString() !== expected) throw new Error('The editor changed. Generate a new proposal.')
-      view.dispatch({ changes: { from, to, insert }, userEvent: 'input.agent' }); view.focus()
+      view.dispatch({ changes: { from, to, insert }, userEvent: 'input.reviewed' }); view.focus()
       return
     }
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { pendingAgentEdits.current.delete(id); reject(new Error('The editor did not open in time. Nothing was applied.')) }, 10_000)
-      pendingAgentEdits.current.set(id, { expected, path: expectedPath, from, to, insert,
+      const timer = setTimeout(() => { pendingEdits.current.delete(id); reject(new Error('The editor did not open in time. Nothing was applied.')) }, 10_000)
+      pendingEdits.current.set(id, { expected, path: expectedPath, from, to, insert,
         resolve: () => { clearTimeout(timer); resolve() }, reject: (error) => { clearTimeout(timer); reject(error) } })
     })
   }, [updateTab])
@@ -359,10 +371,10 @@ export default function App() {
     const after = applyAgentProposal(tab.content, proposal)
     const checkpoint = await window.margin.prepareAgentApply(taskId, proposal.id, { tabId: tab.id, path: tab.path, content: tab.content, savedContent: tab.savedContent, mtimeMs: tab.mtimeMs })
     if (await agentTextHash(after) !== checkpoint.afterHash) throw new Error('The restore-point checksum did not match the proposal.')
-    await editFromAgent(tab.id, tab.content, proposal.from!, proposal.to!, proposal.after, tab.path)
+    await applyEditorChange(tab.id, tab.content, proposal.from!, proposal.to!, proposal.after, tab.path)
     showToast('Agent edit accepted. A local restore point was saved.', 'success')
     return checkpoint
-  }, [editFromAgent, showToast])
+  }, [applyEditorChange, showToast])
 
   const createAgentDraft = useCallback((proposal: AgentProposal) => {
     if (tabsRef.current.length >= MAX_OPEN_TABS) throw new Error('Close a tab before creating this draft.')
@@ -376,9 +388,9 @@ export default function App() {
     const tab = tabsRef.current.find((item) => checkpoint.path ? item.path === checkpoint.path : item.id === checkpoint.tabId)
     if (!tab || tab.saveState === 'conflict' || tab.saveState === 'error') throw new Error('Open the original document and resolve its conflict before undoing this change.')
     const before = await window.margin.getAgentRestore(checkpoint.id, { tabId: tab.id, path: tab.path, content: tab.content, savedContent: tab.savedContent, mtimeMs: tab.mtimeMs })
-    await editFromAgent(tab.id, tab.content, 0, tab.content.length, before, tab.path)
+    await applyEditorChange(tab.id, tab.content, 0, tab.content.length, before, tab.path)
     showToast('Agent change undone.', 'success')
-  }, [editFromAgent, showToast])
+  }, [applyEditorChange, showToast])
 
   const newDocument = useCallback(() => {
     if (tabsRef.current.length >= MAX_OPEN_TABS) {
@@ -404,6 +416,10 @@ export default function App() {
           const record = readingLibraryRef.current[readingKey(tab)]
           return record ? { ...tab, readerScrollTop: record.scrollTop } : tab
         })
+        for(const tab of restored){
+          if (tab.path && !readingLibraryRef.current[tab.path]) readingLibraryRef.current={...readingLibraryRef.current,[tab.path]:emptyReadingRecord(tab)}
+        }
+        setReadingLibrary(readingLibraryRef.current)
         tabsRef.current = restored
         setTabs(restored)
         setActiveId(merged.activeId)
@@ -516,8 +532,9 @@ export default function App() {
     }
   }, [applyOpenedDocuments, showToast, workspace])
 
-  const openWorkspaceMatch = useCallback(async (match: WorkspaceSearchMatch) => {
-    const openedId = await openWorkspaceFile(match.relativePath)
+  const openWorkspaceMatch = useCallback(async (match: WorkspaceSearchMatch, tab?: DocumentTab) => {
+    const openedId = tab?.id || await openWorkspaceFile(match.relativePath)
+    if (tab) setActiveId(tab.id)
     if (!openedId) return
     pendingEditorReveal.current.set(openedId, { line: match.line, column: match.column })
     updateTab(openedId, { mode: 'edit' })
@@ -549,11 +566,11 @@ export default function App() {
         if (!preview) return
         if (resolved.fragment.startsWith('^')) {
           const block = Array.from(preview.querySelectorAll<HTMLElement>('p, li, blockquote')).find((element) => element.textContent?.includes(resolved.fragment))
-          block?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          block?.scrollIntoView({ block: 'center', behavior: motion() })
         } else {
           const normalize = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
           const heading = preview.querySelector<HTMLElement>(`#${CSS.escape(resolved.fragment)}`) || Array.from(preview.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).find((element) => normalize(element.textContent?.replace(/^[▾▸]/, '') || '') === normalize(resolved.fragment))
-          heading?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          heading?.scrollIntoView({ behavior: motion(), block: 'start' })
         }
       }, 120)
     }
@@ -564,6 +581,7 @@ export default function App() {
     const id = existing?.id || (record.path ? applyOpenedDocuments(await window.margin.reopenDocument(record.path)) : null)
     if (id) { setActiveId(id); updateTab(id, { mode: 'read' }) }
     else if (!record.path) showToast('This draft is no longer open. Save drafts to keep permanent bookmarks.', 'error')
+    return id
   }, [applyOpenedDocuments, showToast, updateTab])
 
   const openQuickOpen = useCallback(async () => {
@@ -614,7 +632,7 @@ export default function App() {
       updateTab(openedId, { mode: 'read' })
       window.setTimeout(() => {
         const preview = document.querySelector<HTMLElement>(`[data-preview-id="${CSS.escape(openedId)}"]`)
-        preview?.querySelector<HTMLElement>(`#${CSS.escape(fragment)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        preview?.querySelector<HTMLElement>(`#${CSS.escape(fragment)}`)?.scrollIntoView({ behavior: motion(), block: 'start' })
       }, 80)
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'The linked document could not be opened.', 'error')
@@ -635,6 +653,7 @@ export default function App() {
         bom: snapshot.bom,
         saveAs: options.saveAs,
         silent: options.silent,
+        history: settings.history,
       })
       if (result.status === 'cancelled') {
         updateTab(id, (tab) => ({
@@ -673,7 +692,7 @@ export default function App() {
       showToast(error instanceof Error ? error.message : 'The document could not be saved.', 'error')
       return false
     }
-  }, [showToast, updateTab])
+  }, [showToast, updateTab, settings.history])
 
   const saveDocument = useCallback((id: string, options: { saveAs?: boolean; silent?: boolean } = {}) => {
     const previous = documentSaveQueues.current.get(id) ?? Promise.resolve(true)
@@ -816,8 +835,9 @@ export default function App() {
       if (recoveryWritableRef.current) void saveRecoverySnapshot(tabsRef.current).catch(() => showToast('The local recovery backup could not be updated.', 'error'))
       return
     }
+    persistPreference(SESSION, settings.restoreTabs ? tabSession(tabsRef.current, activeId) : null)
     window.margin.closeWindow()
-  }, [saveDocument, saveRecoverySnapshot, showToast])
+  }, [saveDocument, saveRecoverySnapshot, showToast, settings.restoreTabs, activeId, persistPreference])
 
   const setMode = useCallback((mode: DocumentMode) => {
     const id = activeId
@@ -906,14 +926,14 @@ export default function App() {
     const tasks = pendingPreviewTasks.current.get(id)
     pendingPreviewTasks.current.delete(id)
     for (const task of tasks || []) toggleEditorTask(view, task.line, task.checked)
-    const agentEdit = pendingAgentEdits.current.get(id)
+    const agentEdit = pendingEdits.current.get(id)
     if (agentEdit) {
-      pendingAgentEdits.current.delete(id)
+      pendingEdits.current.delete(id)
       const tab = tabsRef.current.find((item) => item.id === id)
       if (!tab || tab.path !== agentEdit.path || tab.content !== agentEdit.expected || view.state.doc.toString() !== agentEdit.expected || closingRef.current || closingTabsRef.current.has(id)) {
         agentEdit.reject(new Error('The original document changed or closed. Nothing was applied.'))
       } else {
-        view.dispatch({ changes: { from: agentEdit.from, to: agentEdit.to, insert: agentEdit.insert }, userEvent: 'input.agent' })
+        view.dispatch({ changes: { from: agentEdit.from, to: agentEdit.to, insert: agentEdit.insert }, userEvent: 'input.reviewed' })
         view.focus(); agentEdit.resolve()
       }
       return
@@ -1060,6 +1080,7 @@ export default function App() {
     const sourceIndex = current.findIndex((tab) => tab.id === sourceId)
     const targetIndex = current.findIndex((tab) => tab.id === targetId)
     if (sourceIndex < 0 || targetIndex < 0) return
+    if (!!current[sourceIndex].pinned!==!!current[targetIndex].pinned)return
     const [moved] = current.splice(sourceIndex, 1)
     current.splice(targetIndex, 0, moved)
     tabsRef.current = current
@@ -1091,7 +1112,7 @@ export default function App() {
       updateReading(activeTab.id, { collapsed: [] })
       window.setTimeout(() => {
         const preview = document.querySelector<HTMLElement>(`[data-preview-id="${activeTab.id}"]`)
-        preview?.querySelector<HTMLElement>(`#${CSS.escape(item.id)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        preview?.querySelector<HTMLElement>(`#${CSS.escape(item.id)}`)?.scrollIntoView({ behavior: motion(), block: 'start' })
       }, 20)
       return
     }
@@ -1129,6 +1150,14 @@ export default function App() {
   const toggleBookmark = useCallback(() => {
     if (activeId) updateReading(activeId, (record) => ({ bookmarked: !record.bookmarked }))
   }, [activeId, updateReading])
+  const rememberPlace=useCallback((id:string,place:ReadingRecord['place'])=>{
+    const tab=tabsRef.current.find(t=>t.id===id)
+    if (!tab) return
+    const key=readingKey(tab)
+    const current=readingLibraryRef.current
+    const record=current[key]||emptyReadingRecord(tab)
+    readingLibraryRef.current={...current,[key]:{...record,place}}
+  },[])
   const handleReadingProgress = useCallback((id: string, scrollTop: number, progress: number) => {
     const tab = tabsRef.current.find((tab) => tab.id === id)
     if (!tab) return
@@ -1151,9 +1180,10 @@ export default function App() {
     if ((readingLibraryRef.current[readingKey(tab)]?.annotations.length || 0) >= 200) { showToast('This document already has 200 annotations.', 'error'); return }
     const annotation: Annotation = { ...anchor, id: crypto.randomUUID(), note: '', color, createdAt: Date.now() }
     updateReading(activeId, (record) => ({ annotations: [...record.annotations, annotation] }))
-    setReadingToolsOpen(true)
+    if (color === 'yellow') { showToast('Highlighted · stored in Notes'); return }
+    if (!readingToolsOpen || focusMode) {setInlineNote({tab:activeId,id:annotation.id});return}
     if (color === 'green') window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(`[data-annotation-id="${CSS.escape(annotation.id)}"] textarea`)?.focus(), 80)
-  }, [activeId, showToast, updateReading])
+  }, [activeId, focusMode, readingToolsOpen, showToast, updateReading])
   const editAnnotation = useCallback((id: string, patch: Partial<Pick<Annotation, 'note' | 'color'>>) => {
     if (activeId) updateReading(activeId, (record) => ({ annotations: record.annotations.map((annotation) => annotation.id === id ? { ...annotation, ...patch } : annotation) }))
   }, [activeId, updateReading])
@@ -1166,14 +1196,16 @@ export default function App() {
     updateReading(activeId, { collapsed: [] })
     window.setTimeout(() => {
       const mark = document.querySelector<HTMLElement>(`[data-preview-id="${CSS.escape(activeId)}"] [data-margin-annotation="${CSS.escape(id)}"]`)
-      if (mark) { mark.scrollIntoView({ block: 'center', behavior: 'smooth' }); mark.animate?.([{ outline: '3px solid var(--ui-accent)' }, { outline: '3px solid transparent' }], { duration: 1300 }) }
+      if (mark) { mark.scrollIntoView({ block: 'center', behavior: motion() }); if (motion()==='smooth') mark.animate?.([{ outline: '3px solid var(--ui-accent)' }, { outline: '3px solid transparent' }], { duration: 1300 }) }
       else showToast('The highlighted text has changed and could not be found.', 'neutral')
     }, 100)
   }, [activeId, setMode, showToast, updateReading])
   const selectAnnotation = useCallback((id: string) => {
+    if(activeId && (!readingToolsOpen || focusMode)){setInlineNote({tab:activeId,id});return}
     setReadingToolsOpen(true)
     window.setTimeout(() => document.querySelector<HTMLElement>(`[data-annotation-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }), 80)
-  }, [])
+  }, [activeId,readingToolsOpen,focusMode])
+  useEffect(()=>setInlineNote(null),[activeId,activeMode])
   const closeGraph = useCallback(() => setGraphOpen(false), [])
   const closePresentation = useCallback(() => setPresentationOpen(false), [])
   const closeImageViewer = useCallback(() => setImageViewer(null), [])
@@ -1186,6 +1218,8 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = window.margin.onCommand((command, payload) => {
+      if (tool && command !== 'requestWindowClose') return
+      if (tool && command === 'requestWindowClose') { setTool(null); window.margin.cancelWindowClose(); return }
       switch (command) {
         case 'new': newDocument(); break
         case 'open': void openDocuments(); break
@@ -1230,14 +1264,28 @@ export default function App() {
       }
     })
     return unsubscribe
-  }, [activeId, activeTab, closeAllTabs, closeTab, closeWindow, closeWorkspace, exportDocument, format, newDocument, openAppearance, openCommandPalette, openDocuments, openFind, openGoToLine, openInfoDialog, openQuickOpen, openWorkspace, refreshWorkspace, reopenClosedTab, saveDocument, selectAdjacentTab, setMode, settings.outlineOpen, showWorkspaceSearch, updateSettings, toggleBookmark, navigate])
+  }, [tool, activeId, activeTab, closeAllTabs, closeTab, closeWindow, closeWorkspace, exportDocument, format, newDocument, openAppearance, openCommandPalette, openDocuments, openFind, openGoToLine, openInfoDialog, openQuickOpen, openWorkspace, refreshWorkspace, reopenClosedTab, saveDocument, selectAdjacentTab, setMode, settings.outlineOpen, showWorkspaceSearch, updateSettings, toggleBookmark, navigate])
 
   useEffect(() => {
     let mounted = true
     const unsubscribe = window.margin.onOpenDocuments((result) => {
       if (mounted) applyOpenedDocuments(result)
     })
-    void window.margin.loadSession().then(({ tabs: restored, warning }) => {
+    void window.margin.loadSession().then(async ({ tabs: restored, warning }) => {
+      if (!mounted) return
+      if (!restored.length && !warning && settings.restoreTabs) {
+        try {
+          const session = await resumeTabs(readingLibraryRef.current)
+          if (!mounted || tabsRef.current.length) return
+          if (session.skipped) showToast(`${session.skipped} previous files could not be reopened.`)
+          if (session.tabs.length) {
+            tabsRef.current = session.tabs
+            setTabs(session.tabs)
+            setActiveId(session.selected || session.tabs[0].id)
+            return
+          }
+        } catch { showToast('The previous tab list could not be reopened.') }
+      }
       if (!mounted) return
       if (warning) showToast(warning, 'error')
       if (tabsRef.current.length) return
@@ -1360,6 +1408,9 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.uiTheme = darkInterface ? 'dark' : 'light'
+    if (!settings.restoreTabs) persistPreference(SESSION, null)
+    document.documentElement.dataset.contrast = String(settings.highContrast)
+    document.documentElement.dataset.reduced = String(settings.reduceMotion)
     persistPreference('margin:settings', JSON.stringify(settings))
     window.margin.setViewOptions({
       wordWrap: settings.editorWordWrap,
@@ -1411,7 +1462,7 @@ export default function App() {
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
+      if (event.defaultPrevented || tool) return
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
         event.preventDefault()
         openCommandPalette()
@@ -1452,15 +1503,70 @@ export default function App() {
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [appearanceOpen, commandPaletteOpen, dialog, focusMode, openAppearance, openCommandPalette, openQuickOpen, quickOpenOpen, readerFindOpen, showWorkspaceSearch])
+  }, [tool, appearanceOpen, commandPaletteOpen, dialog, focusMode, openAppearance, openCommandPalette, openQuickOpen, quickOpenOpen, readerFindOpen, showWorkspaceSearch])
 
+  const printDocument = useCallback(async (print: PrintOptions, preview: boolean) => {
+    if (!activeTab) throw new Error('Open a document to print.')
+    const { content, path, name } = activeTab
+    const html = await createExportHtml(content, path, fileStem(name), settings, {
+      index: noteIndex, relativePath: activeNotePath, assetDocumentPath, expandCallouts: true, print,
+    })
+    if (preview) return html
+    const result = await window.margin.exportPdf({html, suggestedName:fileStem(name)+'.pdf', print})
+    return result.status === 'saved' ? 'PDF exported' : 'Cancelled'
+  }, [activeTab, settings, noteIndex, activeNotePath, assetDocumentPath])
+
+  useEffect(()=>{
+    document.querySelector('.tab-select[aria-selected="true"]')?.scrollIntoView({inline:'nearest',block:'nearest'})
+  },[activeId,tabs.length,sessionReady])
+  const pinTab=()=>{
+    if(!activeId)return
+    const next=tabsRef.current.map(t=>t.id===activeId?{...t,pinned:!t.pinned}:t).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned))
+    tabsRef.current=next;setTabs(next)
+  }
   if (!sessionReady) {
     return <div className="startup-screen" role="status" aria-live="polite"><BookOpen /><span>Restoring your workspace…</span></div>
   }
 
   const commandKey = isMacPlatform() ? '⌘' : 'Ctrl'
   const paletteOptionKey = isMacPlatform() ? '⌥' : 'Alt'
+  const rename = async (snapshot: DocumentTab,name: string, changes: Revision[]) => {
+    if (!workspace || !snapshot.path || snapshot.mtimeMs==null || snapshot.saveState!=='saved' || !tabsRef.current.some(t=>t.id===snapshot.id && t.path===snapshot.path && t.content===snapshot.content && t.saveState==='saved')) throw new Error('Save and reopen the note before renaming.')
+    const source=notePathForTab(snapshot,workspace)
+    if (changes.length>20) throw new Error('Review more than 20 linked notes manually.')
+    const moved=await window.margin.renameNote({workspaceId:workspace.id,source,name,mtimeMs:snapshot.mtimeMs,expected:snapshot.content})
+    updateTab(snapshot.id,{path:moved.path,name:moved.name,mtimeMs:moved.mtimeMs})
+    const library={...readingLibraryRef.current}
+    const record=library[snapshot.path]
+    if (record && !library[moved.path]) {
+      delete library[snapshot.path]
+      library[moved.path]={...record,path:moved.path,name:moved.name,key:moved.path}
+      readingLibraryRef.current=library
+      setReadingLibrary(library)
+    } else if (record) showToast('Existing notes at this path. Relink the old notes in Highlights & backups.')
+    setWorkspaceRefreshToken(value=>value+1)
+    const missed:string[]=[]
+    for (const change of changes) {
+      try {
+        const id=change.path===source ? snapshot.id : await openWorkspaceFile(change.path)
+        const tab=tabsRef.current.find(t=>t.id===id)
+        if (!tab?.path || tab.saveState!=='saved' || tab.content!==change.before) throw new Error('Changed')
+        const disk=await window.margin.readDocument(tab.path)
+        if (disk.content!==change.before || disk.mtimeMs!==tab.mtimeMs) throw new Error('Changed on disk')
+        await applyEditorChange(tab.id,change.before,0,change.before.length,change.after,tab.path)
+      } catch { missed.push(change.path) }
+    }
+    setActiveId(snapshot.id)
+    if (missed.length) showToast('Renamed; review links manually in: '+missed.join(', '),'error')
+    else showToast('Renamed to '+name,'success')
+  }
+
+  const unavailable = (id: Tool) => id === 'library' || id === 'search' ? false : !activeTab ||
+    (id === 'history' && !activeTab.path) ||
+    (id === 'rename' && (!workspace || !activeTab.path || activeNotePath.startsWith('@open/') || activeTab.saveState !== 'saved'))
   const paletteCommands: PaletteCommand[] = [
+    {id:'pin',label:activeTab?.pinned?'Unpin tab':'Pin tab',group:'Tabs',disabled:!activeTab,run:pinTab},
+    ...toolEntries.map(([id,label])=>({ id: 'tool-'+id, label, group:'Tools', disabled:unavailable(id), run:()=>setTool(id) })),
     { id: 'new', label: 'New document', group: 'File', shortcut: `${commandKey} N`, run: newDocument },
     { id: 'open', label: 'Open document…', group: 'File', shortcut: `${commandKey} O`, run: () => void openDocuments() },
     { id: 'open-folder', label: 'Open folder…', group: 'File', run: () => void openWorkspace() },
@@ -1506,7 +1612,32 @@ export default function App() {
     })),
   ]
   return (
-    <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`}>
+    <div className={`app-shell ${focusMode ? 'focus-mode' : ''}`}
+      style={{'--sidebar-width':settings.sidebarWidth+'px','--desk-width':settings.deskWidth+'px','--ui-scale':settings.uiScale/100} as React.CSSProperties}
+      data-mode={activeMode} data-ruler={settings.ruler} data-spaced={settings.spacedText}>
+      {activeTab && inlineNote?.tab===activeTab.id && activeReading?.annotations.some(a=>a.id===inlineNote.id) &&
+        <InlineNote note={activeReading.annotations.find(a=>a.id===inlineNote.id)!}
+          change={note=>editAnnotation(inlineNote.id,{note})} close={()=>setInlineNote(null)}/>}
+      {tool && <Suspense fallback={<div role="status" className="overlay-loading">Opening tool…</div>}>
+        <Workbench key={tool} tool={tool} tab={activeTab} tabs={tabs} settings={settings} index={noteIndex} path={activeNotePath}
+          workspace={workspace} buffers={workspaceSearchState} library={readingLibraryRef.current}
+          onClose={()=>setTool(null)} onRename={rename} onMatch={openWorkspaceMatch} onPrint={printDocument}
+          onEdit={(snapshot,edit)=>applyEditorChange(snapshot.id,snapshot.content,edit.from,edit.to,edit.insert,snapshot.path)}
+          onLibrary={next=>{saveReadingLibrary(next);readingLibraryRef.current=next;setReadingLibrary(next)}}
+          onRecord={(record,id)=>{
+            setTool(null)
+            void openReadingRecord(record).then(opened=>{
+              if(!opened || !id)return
+              updateReading(opened,{collapsed:[]})
+              window.setTimeout(()=>{
+                const mark=document.querySelector<HTMLElement>(`[data-preview-id="${CSS.escape(opened)}"] [data-margin-annotation="${CSS.escape(id)}"]`)
+                if(mark){mark.focus();mark.scrollIntoView({block:'center'})}
+                else showToast('This passage could not be found.')
+              },200)
+            }).catch(e=>showToast(String(e),'error'))
+          }}
+        />
+      </Suspense>}
       <Toolbar
         mode={activeMode}
         hasDocument={Boolean(activeTab)}
@@ -1517,6 +1648,12 @@ export default function App() {
         workspaceOpen={Boolean(workspace)}
         onSave={() => activeId && void saveDocument(activeId)}
         onMode={setMode}
+        onTool={setTool}
+        speaking={speech.speaking}
+        onSpeech={speech.toggle}
+        unavailable={unavailable}
+        onPalette={openCommandPalette}
+        selected={activeTab?.selectionAnchor !== activeTab?.selectionHead}
         onOutline={() => updateSettings({ outlineOpen: !settings.outlineOpen })}
         onFind={() => openFind()}
         onAppearance={openAppearance}
@@ -1534,8 +1671,8 @@ export default function App() {
       />
 
       {tabs.length > 0 && (
-        <div className="tab-strip app-drag-region" role="tablist">
-          <div className="tab-scroll no-drag">
+        <div className="tab-strip app-drag-region">
+          <div className="tab-scroll no-drag" role="tablist" aria-label="Documents">
             {tabs.map((tab) => (
               <div
                 role="presentation"
@@ -1549,21 +1686,42 @@ export default function App() {
               >
                 <button
                   className="tab-select"
-                  role="tab"
+                  role="tab" id={'tab-'+tab.id} aria-controls="document-panel" tabIndex={tab.id===activeId?0:-1}
+                  onKeyDown={e=>{
+                    const i=tabs.indexOf(tab)
+                    if(e.key==='Delete'){
+                      e.preventDefault()
+                      void closeTab(tab.id).then(()=>requestAnimationFrame(()=>document.querySelector<HTMLElement>('.tab-select[aria-selected=true],.welcome button')?.focus()))
+                      return
+                    }
+                    const offset=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0
+                    const target=e.key==='Home'?tabs[0]:e.key==='End'?tabs.at(-1):offset?tabs[(i+offset+tabs.length)%tabs.length]:null
+                    if(!target)return
+                    e.preventDefault()
+                    if(e.shiftKey)reorderTabs(tab.id,target.id)
+                    else setActiveId(target.id)
+                    document.getElementById('tab-'+(e.shiftKey?tab.id:target.id))?.focus()
+                  }}
                   aria-selected={tab.id === activeId}
                   onClick={() => setActiveId(tab.id)}
                   onAuxClick={(event) => { if (event.button === 1) void closeTab(tab.id) }}
                 >
-                  <span>{tab.name}</span>
+                  <span>{tab.pinned?'◆ ':''}{tab.name}</span>
                   {hasUnresolvedChanges(tab) && <i className="dirty-dot" aria-label="Unsaved or unresolved changes" />}
                 </button>
                 <button
-                  className="tab-close"
+                  className="tab-close" tabIndex={-1}
                   aria-label={`Close ${tab.name}`}
                   onClick={() => void closeTab(tab.id)}
                 ><X /></button>
               </div>
             ))}
+          </div>
+          <div className="tab-controls no-drag">
+            <button aria-label={activeTab?.pinned?'Unpin tab':'Pin tab'} title={activeTab?.pinned?'Unpin tab':'Pin tab'} aria-pressed={!!activeTab?.pinned} onClick={pinTab}><Pin/></button>
+            {tabs.length>1 && <label className="tabs-picker"><ChevronDown aria-hidden="true"/><select aria-label="All open tabs" value={activeId||''} onChange={e=>setActiveId(e.target.value)}>
+              {tabs.map(t=><option key={t.id} value={t.id}>{t.path||t.name}</option>)}
+            </select></label>}
             <button className="new-tab-button" title="New document" aria-label="New document" onClick={newDocument}><FilePlus2 /></button>
           </div>
         </div>
@@ -1591,8 +1749,9 @@ export default function App() {
             onHeading={goToHeading}
           />
         )}
-        <div className="document-area">
-          {!activeTab ? <Welcome onNew={newDocument} onOpen={() => void openDocuments()} onOpenWorkspace={() => void openWorkspace()} /> : (
+        {settings.outlineOpen && !focusMode && (activeTab||workspace) && <Resize value={settings.sidebarWidth} change={sidebarWidth=>updateSettings({sidebarWidth})}/>}
+        <div className="document-area" id="document-panel" role={activeTab?'tabpanel':undefined} aria-labelledby={activeId?'tab-'+activeId:undefined}>
+          {!activeTab ? <Welcome records={Object.values(readingLibrary).filter(r=>r.path).sort((a,b)=>b.updatedAt-a.updatedAt)} onResume={record=>void openReadingRecord(record).catch(e=>showToast(String(e),'error'))} onNew={newDocument} onOpen={() => void openDocuments()} onOpenWorkspace={() => void openWorkspace()} /> : (
             <div className={`document-stack mode-${activeTab.mode}`}>
               {tabs.map((tab) => (
                 (tab.mode !== 'read' || editorViews.current.has(tab.id) || previewEditorIds.has(tab.id)) && (
@@ -1639,6 +1798,7 @@ export default function App() {
                   onCollapsed={(collapsed) => updateReading(activeTab.id, { collapsed })}
                   onImage={(images, initial) => setImageViewer({ images, initial })}
                   onProgress={handleReadingProgress}
+                  onPlace={rememberPlace}
                   onAskAgent={(text) => {
                     const from = activeTab.content.indexOf(text), unique = from >= 0 && activeTab.content.indexOf(text, from + 1) === -1
                     setAgentSelection({ tabId: activeTab.id, text, from: unique ? from : null, to: unique ? from + text.length : null })
@@ -1649,6 +1809,7 @@ export default function App() {
             </div>
           )}
         </div>
+        {(readingToolsOpen||agentOpen) && !focusMode && <Resize right value={settings.deskWidth} change={deskWidth=>updateSettings({deskWidth})}/>}
         {readingToolsOpen && !focusMode && <Suspense fallback={<aside className="reading-tools desk-empty">Opening reading desk…</aside>}><ReadingTools
           record={activeReading} library={readingLibrary} notes={noteIndex} currentPath={activeNotePath} loading={notesLoading} warning={notesWarning || (noteIndex.limited ? 'Some open or indexed notes exceed the connected-note memory limits.' : '')}
           onClose={() => setReadingToolsOpen(false)} onBookmark={toggleBookmark} onOpenRecord={(record) => { void openReadingRecord(record).catch(() => showToast('The bookmarked file could not be opened.', 'error')) }}
@@ -1669,8 +1830,9 @@ export default function App() {
             {activeTab.saveState === 'saved' && <Check />}
             {(activeTab.saveState === 'conflict' || activeTab.saveState === 'error') && <CircleAlert />}
             <span>{saveLabel(activeTab.saveState)}</span>
+            {activeTab.saveState==='conflict' && <button className="status-control" onClick={()=>setTool('history')}>Compare</button>}
           </div>
-          {activeTab.path ? (
+          {activeMode==='read' && outline.length>0 ? <SectionNav key={activeTab.id} id={activeTab.id} outline={outline} jump={goToHeading}/> : activeTab.path ? (
             <button className="document-location" title={activeTab.path} onClick={() => void window.margin.showItemInFolder(activeTab.path!)}><LocateFixed /> {activeTab.path}</button>
           ) : <span className="document-location">Local recovery draft</span>}
           <div className="document-stats">
@@ -1681,7 +1843,7 @@ export default function App() {
             <span className="status-encoding">UTF-8{activeTab.bom ? ' BOM' : ''}</span>
             <span className="status-words">{wordCount.toLocaleString()} words</span>
             <span className="status-characters">{activeTab.content.length.toLocaleString()} characters</span>
-            <span className="status-reading-time">{readingMinutes(wordCount)} min read</span>
+            {activeMode==='read'?<span className="status-reading-time">{Math.round((activeReading?.progress||0)*100)}% · {Math.ceil(readingMinutes(wordCount)*(1-(activeReading?.progress||0)))} min left</span>:<span className="status-reading-time">{readingMinutes(wordCount)} min read</span>}
           </div>
         </footer>
       )}
@@ -1744,7 +1906,27 @@ function MissingNoteDialog({ target, origin, onCreate, onClose }: { target: stri
   return <div className="modal-backdrop"><section ref={ref} className="create-note-dialog" role="dialog" aria-modal="true" aria-label="Create linked note"><h2>Create linked note</h2><p>No unique note matches “{target}”. Choose a path inside the current folder.</p><label>Note path<input value={path} onChange={(event) => setPath(event.target.value)} placeholder="notes/New note.md" /></label><small>The containing folder must already exist.</small><div><button className="secondary-button" onClick={onClose} disabled={busy}>Cancel</button><button className="primary-button" disabled={busy || !path.trim()} onClick={async () => { setBusy(true); try { await onCreate(path.trim()) } finally { setBusy(false) } }}>{busy ? 'Creating…' : 'Create note'}</button></div></section></div>
 }
 
-function Welcome({ onNew, onOpen, onOpenWorkspace }: { onNew: () => void; onOpen: () => void; onOpenWorkspace: () => void }) {
+function InlineNote({note,change,close}:{note:Annotation;change:(text:string)=>void;close:()=>void}){
+  const ref=useModal(close)
+  useEffect(()=>{
+    const mark=document.querySelector<HTMLElement>(`[data-margin-annotation="${CSS.escape(note.id)}"]`)
+    if(!ref.current || !mark)return
+    const bounds=mark.getBoundingClientRect()
+    const left=Math.max(12,Math.min(window.innerWidth-ref.current.offsetWidth-12,bounds.left))
+    const below=bounds.bottom+8
+    const top=below+ref.current.offsetHeight<window.innerHeight ? below:Math.max(12,bounds.top-ref.current.offsetHeight-8)
+    Object.assign(ref.current.style,{left:left+'px',top:top+'px'})
+  },[note.id])
+  return <div className="note-shade" onClick={e=>{if(e.target===e.currentTarget)close()}}>
+    <section ref={ref} role="dialog" aria-modal="true" aria-label="Private note" className="inline-note">
+      <strong>Private note</strong><p>{note.quote.slice(0,120)}</p>
+      <textarea rows={4} tabIndex={0} aria-label="Annotation note" maxLength={20000} value={note.note} onChange={e=>change(e.target.value)}/>
+      <button className="secondary-button" onClick={close}>Done</button>
+    </section>
+  </div>
+}
+
+function Welcome({ onNew, onOpen, onOpenWorkspace, records,onResume }: { records:ReadingRecord[]; onResume:(r:ReadingRecord)=>void; onNew: () => void; onOpen: () => void; onOpenWorkspace: () => void }) {
   const commandKey = isMacPlatform() ? '⌘' : 'Ctrl'
   return (
     <section className="welcome">
@@ -1757,6 +1939,11 @@ function Welcome({ onNew, onOpen, onOpenWorkspace }: { onNew: () => void; onOpen
         <button className="secondary-button" onClick={onNew}><FilePlus2 /> New document</button>
         <button className="secondary-button" onClick={onOpenWorkspace}><FolderTree /> Open a folder</button>
       </div>
+      {!!records.length && <div className="continue">
+        <h2>Continue reading</h2>
+        {Array.from(new Set([...records.slice(0,3),...records.filter(r=>r.bookmarked).slice(0,3)])).map(r=>
+          <button key={r.key} title={r.path||r.name} onClick={()=>onResume(r)}>{r.bookmarked?'★ ':''}{r.name}<span>{Math.round(r.progress*100)}%</span></button>)}
+      </div>}
       <div className="welcome-hints"><span><kbd>{commandKey}</kbd><kbd>O</kbd> Open</span><span><kbd>{commandKey}</kbd><kbd>N</kbd> New</span><span><kbd>{commandKey}</kbd><kbd>E</kbd> Read / Edit</span></div>
     </section>
   )
@@ -1793,7 +1980,7 @@ function InfoDialog({ name, onClose }: { name: Exclude<DialogName, null>; onClos
         {name === 'about' ? (
           <>
             <div className="about-mark"><BookOpen /></div>
-            <span className="eyebrow">Margin 0.1</span>
+            <span className="eyebrow">Margin {version}</span>
             <h2>Markdown, with room to breathe.</h2>
             <p>A private, offline reader and editor for macOS, Windows, and Linux.</p>
             <div className="privacy-note"><Check /> Files stay on your device. Margin has no account, analytics, or cloud service.</div>

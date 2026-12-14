@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppSettings, DocumentTab } from '../types'
+import { capturePlace, restorePlace, motion, visibleBlock } from '../lib/reader'
 import { enhanceMarkdown, renderMarkdown } from '../lib/markdown'
 import { activateReaderFindMatch, clearReaderFind, highlightReaderFind } from '../lib/readerFind'
 import { applyAnnotations, applyCollapsedSections, captureTextAnchor, type ReadingRecord, type TextAnchor } from '../lib/readingState'
@@ -29,6 +30,7 @@ interface MarkdownPreviewProps {
   onSelectAnnotation?: (id: string) => void
   onCollapsed?: (ids: string[]) => void
   onImage?: (images: ReaderImage[], initial: number) => void
+  onPlace?: (id:string, place:ReadingRecord['place'])=>void
   onProgress?: (id: string, top: number, progress: number) => void
   onAskAgent?: (text: string) => void
 }
@@ -36,7 +38,7 @@ interface MarkdownPreviewProps {
 export const MarkdownPreview = memo(function MarkdownPreview({
   tab, active, settings, findQuery = '', findNavigation, onFindStatus, onOpenLink,
   onToggleTask, onScroll, onCopyCode, onReady, restoreScroll = true,
-  notes, relativePath = '', assetDocumentPath, reading, onOpenNote, onAddAnnotation, onSelectAnnotation, onCollapsed, onImage, onProgress, onAskAgent,
+  notes, relativePath = '', assetDocumentPath, reading, onOpenNote, onAddAnnotation, onSelectAnnotation, onCollapsed, onImage, onProgress, onPlace, onAskAgent,
 }: MarkdownPreviewProps) {
   const paneRef = useRef<HTMLElement>(null)
   const containerRef = useRef<HTMLElement>(null)
@@ -51,7 +53,9 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   const [previewSource, setPreviewSource] = useState(() => ({ tabId: tab.id, content: tab.content }))
   const renderedContent = previewSource.tabId === tab.id ? previewSource.content : tab.content
   const previewIsStale = renderedContent !== tab.content
+  const locked=tab.mode==='read' && !settings.interactiveTasks
   const html = useMemo(() => renderMarkdown(renderedContent), [renderedContent])
+  const relevantNotes = useMemo(()=>/<a\s|data-margin-(?:note|embed)/i.test(html)?notes:undefined,[html,notes])
   const renderedMarkup = useMemo(() => ({ __html: html }), [html])
   findQueryRef.current = findQuery
 
@@ -71,9 +75,9 @@ export const MarkdownPreview = memo(function MarkdownPreview({
 
   useEffect(() => {
     containerRef.current?.querySelectorAll<HTMLInputElement>('input[data-margin-task-line]').forEach((checkbox) => {
-      checkbox.disabled = previewIsStale
+      checkbox.disabled = previewIsStale || locked
     })
-  }, [html, previewIsStale])
+  }, [html, previewIsStale, locked])
 
   const refreshFind = (query: string, requestedIndex = 0) => {
     const container = containerRef.current
@@ -89,9 +93,18 @@ export const MarkdownPreview = memo(function MarkdownPreview({
     const generation = ++enhancementGenerationRef.current
     const container = containerRef.current
     container.innerHTML = html
-    if (notes) enhanceNotes(container, notes, relativePath)
+    if (relevantNotes) enhanceNotes(container, relevantNotes, relativePath)
+    container.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach(link=>{
+      const id=link.getAttribute('href')!.slice(1)
+      if (!link.dataset.marginNote && id && typeof window.CSS?.escape==='function') {
+        const hint=container.querySelector('#'+CSS.escape(id))?.textContent?.slice(0,320)
+        if(hint) link.title=hint
+      }
+    })
     applyCollapsedSections(container, readingRef.current?.collapsed || [])
     applyAnnotations(container, readingRef.current?.annotations || [])
+    container.querySelectorAll<HTMLInputElement>('input[data-margin-task-line]').forEach(box=>{box.disabled=locked||previewIsStale})
+    const savedPlace=readingRef.current?.place
     userScrolledSinceActivationRef.current = false
     const timer = window.setTimeout(async () => {
       if (cancelled) return
@@ -101,7 +114,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
         && container.isConnected
       await enhanceMarkdown(container, tab.path, settings, { isCurrent, assetDocumentPath })
       if (!cancelled) {
-        if (restoreScroll && !userScrolledSinceActivationRef.current && paneRef.current) paneRef.current.scrollTop = Math.max(0, tab.readerScrollTop)
+        if (restoreScroll && !userScrolledSinceActivationRef.current && paneRef.current) restorePlace(container,paneRef.current,savedPlace,tab.readerScrollTop)
         onReady?.(tab.id)
         refreshFind(findQueryRef.current)
       }
@@ -110,7 +123,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [active, html, onReady, restoreScroll, settings, tab.id, tab.path, notes, relativePath, assetDocumentPath])
+  }, [active, html, onReady, restoreScroll, settings.readerTheme, settings.uiTheme, settings.interactiveTasks, tab.id, tab.path, relevantNotes, relativePath, assetDocumentPath])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -149,7 +162,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   useEffect(() => {
     if (!active || !restoreScroll || !paneRef.current) return
     const frame = window.requestAnimationFrame(() => {
-      if (paneRef.current) paneRef.current.scrollTop = Math.max(0, tab.readerScrollTop)
+      if (paneRef.current && containerRef.current) restorePlace(containerRef.current,paneRef.current,readingRef.current?.place,tab.readerScrollTop)
     })
     return () => window.cancelAnimationFrame(frame)
     // Restore only when this document becomes visible; live scrolling remains owned by the pane.
@@ -177,7 +190,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
     if (highlight && !window.getSelection()?.toString()) onSelectAnnotation?.(highlight.dataset.marginAnnotation!)
     const checkbox = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-margin-task-line]')
     if (checkbox) {
-      if (previewIsStale) {
+      if (previewIsStale || locked) {
         event.preventDefault()
         checkbox.checked = !checkbox.checked
         return
@@ -205,7 +218,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
       event.preventDefault()
       let headingId = href.slice(1)
       try { headingId = decodeURIComponent(headingId) } catch { /* keep the literal fragment */ }
-      if (headingId) containerRef.current?.querySelector<HTMLElement>(`#${CSS.escape(headingId)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (headingId) containerRef.current?.querySelector<HTMLElement>(`#${CSS.escape(headingId)}`)?.scrollIntoView({ behavior: motion(), block: 'start' })
     } else if (/^(?:https?:\/\/|mailto:)/i.test(href)) {
       event.preventDefault()
       void window.margin.openExternal(href)
@@ -243,11 +256,28 @@ export const MarkdownPreview = memo(function MarkdownPreview({
       aria-busy={previewIsStale}
       style={style}
       data-preview-id={tab.id}
+      tabIndex={0}
+      onKeyDown={event=>{
+        if(event.key==='Escape' && selection){event.stopPropagation();setSelection(null);paneRef.current?.focus()}
+        if(event.key==='F7'){
+          event.preventDefault()
+          const article=containerRef.current
+          if (!article)return
+          const range=document.createRange()
+          const start=visibleBlock(article,event.currentTarget)||article.querySelector('p')||article
+          range.selectNodeContents(start)
+          const selected=window.getSelection()
+          selected?.removeAllRanges();selected?.addRange(range)
+          captureSelection()
+          requestAnimationFrame(()=>paneRef.current?.querySelector<HTMLButtonElement>('.selection-tools button')?.focus({preventScroll:true}))
+        }
+      }}
       onScroll={(event) => {
         setSelection(null)
         if (event.nativeEvent.isTrusted) userScrolledSinceActivationRef.current = true
         onScroll?.(tab.id, event.currentTarget.scrollTop)
         const pane = event.currentTarget
+        if (onPlace && containerRef.current && restoreScroll) onPlace(tab.id,capturePlace(containerRef.current,pane))
         const top = pane.scrollTop
         const max = pane.scrollHeight - pane.clientHeight
         onProgress?.(tab.id, top, max > 0 ? Math.min(1, top / max) : 1)
@@ -258,6 +288,11 @@ export const MarkdownPreview = memo(function MarkdownPreview({
         className={`markdown-body reader-font-${settings.readerFont}`}
         dangerouslySetInnerHTML={renderedMarkup}
         onClick={handleClick}
+        onKeyDown={event=>{
+          if ((event.key==='Enter'||event.key===' ') && (event.target as HTMLElement).matches('mark[data-margin-annotation]')) {
+            event.preventDefault();(event.target as HTMLElement).click()
+          }
+        }}
         onMouseUp={() => requestAnimationFrame(captureSelection)}
         onKeyUp={(event) => { if (event.shiftKey) captureSelection() }}
       />

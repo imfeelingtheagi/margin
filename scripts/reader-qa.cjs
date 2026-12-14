@@ -32,6 +32,10 @@ async function run() {
   const key = process.platform === 'darwin' ? 'Meta' : 'Control'
   const send = (command, payload) => app.evaluate(({ BrowserWindow }, data) => BrowserWindow.getAllWindows()[0].webContents.send('app-command', ...data), [command, payload])
   const button = (name) => page.getByRole('button', { name, exact: true }).first()
+  const writeMode = async (name) => {
+    if (!(await button('Source').isVisible())) await button('Write').click()
+    await button(name).click()
+  }
   const editor = () => page.locator('.editor-pane.is-active .cm-content')
   // CodeMirror virtualizes lines; innerText is not the full source document.
   const source = () => editor().evaluate((node) => node.cmTile.root.view.state.doc.toString())
@@ -59,11 +63,12 @@ async function run() {
     await button('New document').waitFor()
     await send('appearance')
     await page.getByRole('switch', { name: 'Autosave files', exact: true }).click()
+    await page.getByRole('switch', { name: 'Interactive tasks in Read', exact: true }).click()
     await button('Close settings').click()
 
     await check('Unicode paths, UTF-8 BOM and CRLF round-trip', async () => {
       await open(unicodePath)
-      await button('Edit').click()
+      await writeMode('Source')
       assert.equal(await source(), original)
       await choose({ savePath: unicodePath })
       await send('save')
@@ -81,7 +86,7 @@ async function run() {
     await check('First-ever checkbox edit in Read mode is undoable, including blockquotes', async () => {
       await open(path.join(notes, 'Tasks.md'))
       await page.getByRole('checkbox', { name: 'Quoted task', exact: true }).click()
-      await button('Edit').click()
+      await writeMode('Source')
       await page.waitForFunction(() => document.querySelector('.editor-pane.is-active .cm-content')?.cmTile.root.view.state.doc.toString().includes('> - [x]'))
       await button('Undo').click()
       assert.equal(await source(), '# Tasks\n\n> - [ ] Quoted task\n')
@@ -93,7 +98,7 @@ async function run() {
       assert.equal(await source(), original)
       await button('Redo').click()
       assert.equal(await source(), '# Edited\n\nA new paragraph.')
-      for (const mode of ['Split', 'Live edit', 'Read', 'Edit']) await button(mode).click()
+      for (const mode of ['Split', 'Live edit', 'Read', 'Source']) await writeMode(mode)
       assert.equal(await source(), '# Edited\n\nA new paragraph.')
       await setSource(original)
     })
@@ -112,7 +117,7 @@ async function run() {
     })
     await check('Task toggles modify only the intended source line and support undo', async () => {
       await page.getByRole('checkbox', { name: 'First task', exact: true }).click()
-      await button('Edit').click()
+      await writeMode('Source')
       assert.match(await source(), /- \[x\] First task\n- \[x\] Second task/)
       await button('Undo').click()
       assert.match(await source(), /- \[ \] First task/)
@@ -181,7 +186,7 @@ async function run() {
       await send('openWorkspace')
       await page.getByRole('button', { name: 'Refresh workspace', exact: true }).waitFor()
       await page.getByRole('tab', { name: 'Other.md', exact: true }).click()
-      await button('Edit').click()
+      await writeMode('Source')
       await setSource('# Other\n\nUnsaved unique needle.')
       const result = await page.evaluate(() => window.margin.searchWorkspace({ query: 'unique needle', caseSensitive: false, wholeWord: false, buffers: [{ relativePath: 'Other.md', content: '# Other\n\nUnsaved unique needle.' }], excludedPaths: [] }))
       assert.equal(result.matches.length, 1)
@@ -193,13 +198,13 @@ async function run() {
     await check('Quick Open and command palette support keyboard-only selection', async () => {
       await send('quickOpen')
       await page.getByRole('dialog', { name: 'Quick Open', exact: true }).locator('input').fill('Café')
-      await page.getByRole('option').filter({ hasText: 'Café' }).waitFor()
+      await page.locator('[role="option"]').filter({ hasText: 'Café' }).waitFor()
       await page.getByRole('dialog', { name: 'Quick Open', exact: true }).locator('input').press('Enter')
       await page.getByRole('dialog', { name: 'Quick Open', exact: true }).waitFor({ state: 'hidden' })
       await page.locator('.tab-select[aria-selected="true"]').filter({ hasText: path.basename(unicodePath) }).waitFor()
       await send('commandPalette')
       await page.getByRole('dialog', { name: 'Command palette', exact: true }).locator('input').fill('Read mode')
-      await page.getByRole('option').filter({ hasText: 'Read mode' }).waitFor()
+      await page.locator('[role="option"]').filter({ hasText: 'Read mode' }).waitFor()
       for (let i = 0; i < 14 && !(await page.locator('[role="option"][aria-selected="true"]').innerText()).includes('Switch to Read mode'); i += 1) {
         await page.getByRole('dialog', { name: 'Command palette', exact: true }).locator('input').press('ArrowDown')
       }
@@ -234,12 +239,12 @@ async function run() {
       assert.equal(await page.locator('.preview-pane script, .preview-pane [onerror], .preview-pane img[src^="https:"]').count(), 0)
       assert.match(await page.locator('.preview-pane').innerText(), /Remote image blocked/)
       await page.screenshot({ path: path.join(root, 'safe-rendering.png'), animations: 'disabled', caret: 'hide' })
-      await choose({ closeChoice: 'Discard' }); await send('closeTab')
+      await choose({ closeChoice: 'Don’t Save' }); await send('closeTab')
     })
     await check('Large documents use the source fallback in Live mode without changing bytes', async () => {
       const target = path.join(notes, 'Large.md'), content = '# Large\n\n' + 'Bounded local prose. '.repeat(16_000)
       await fs.writeFile(target, content)
-      await open(target); await button('Live edit').click()
+      await open(target); await writeMode('Live edit')
       await page.getByText('Large document: showing Markdown source to keep editing responsive.', { exact: true }).waitFor()
       assert.equal(await source(), content)
       await send('closeTab')
@@ -247,7 +252,7 @@ async function run() {
     await check('Autosave, external clean reload, dirty conflicts and cancelled overwrite preserve bytes', async () => {
       const target = path.join(notes, 'External.md')
       await fs.writeFile(target, '# External\n\nOriginal.')
-      await open(target); await button('Edit').click()
+      await open(target); await writeMode('Source')
       await setSource('# External\n\nAutosaved.')
       await send('appearance')
       await page.getByRole('switch', { name: 'Autosave files', exact: true }).click()
@@ -287,7 +292,9 @@ async function run() {
     })
     await check('Concurrent typing during close-and-save never discards newer work', async () => {
       await send('new')
+      await page.locator('.tab-select[aria-selected="true"]').filter({hasText:'Untitled'}).waitFor()
       await setSource('# Save race\n\nInitial text.')
+      await page.locator('.save-indicator.state-edited').waitFor()
       const racePath = path.join(notes, 'Race.md')
       await choose({ savePath: racePath, closeChoice: 'Save' })
       await app.evaluate(() => {
@@ -315,7 +322,7 @@ async function run() {
       assert.match(await source(), /Newer work must survive/)
     })
     await check('Window close also preserves edits made during an in-flight save', async () => {
-      await choose({ closeChoice: 'Discard' })
+      await choose({ closeChoice: 'Don’t Save' })
       // Isolate this check from deliberately dirty tabs in earlier scenarios.
       const raceTab = await page.locator('.tab-select[aria-selected="true"] span').textContent()
       for (const name of await page.locator('.tab-select span').allTextContents()) {
@@ -346,7 +353,7 @@ async function run() {
     await check('Minimum-size layouts, focus mode, and settings retain usable controls', async () => {
       const window = await app.browserWindow(page)
       await window.evaluate((window) => window.setContentSize(760, 560))
-      await button('Split').click()
+      await writeMode('Split')
       await page.screenshot({ path: path.join(root, 'minimum-split.png'), animations: 'disabled', caret: 'hide' })
       await send('focusMode')
       await page.waitForFunction(() => document.querySelector('.app-shell')?.classList.contains('focus-mode'))

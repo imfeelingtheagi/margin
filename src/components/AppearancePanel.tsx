@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
+import { contrast } from '../lib/library'
 import { Check, X } from 'lucide-react'
 import type { AppSettings, EditorFont, ReaderFont, ReaderTheme, UiTheme } from '../types'
 
@@ -63,7 +64,20 @@ export function AppearancePanel({ settings, spellcheckAvailable, onChange, onClo
         <button ref={closeRef} className="icon-button" aria-label="Close settings" onClick={onClose}><X /></button>
       </header>
 
+      <nav aria-label="Preferences sections" className="settings-nav">
+        {['Reading','Writing','Files','Accessibility'].map(label=><button key={label} onClick={()=>{
+          const heading=document.getElementById(label.toLowerCase()+'-options')
+          heading?.focus();heading?.scrollIntoView({block:'start'})
+        }}>{label}</button>)}
+      </nav>
       <div className="settings-scroll">
+        <section id="reading-options" tabIndex={-1} className="settings-group-heading"><h3>Reading</h3>
+          <div className="choice-grid">
+            <button onClick={()=>onChange({fontSize:18,lineHeight:1.7,contentWidth:680,readerFont:'serif'})}>Book</button>
+            <button onClick={()=>onChange({fontSize:17,lineHeight:1.6,contentWidth:880,readerFont:'sans'})}>Technical</button>
+            <button onClick={()=>onChange({fontSize:23,lineHeight:1.9,contentWidth:720,readerFont:'sans'})}>Large print</button>
+          </div>
+        </section>
         <section>
           <label className="settings-label">Interface</label>
           {choices<UiTheme>([
@@ -84,6 +98,8 @@ export function AppearancePanel({ settings, spellcheckAvailable, onChange, onClo
 
         {settings.readerTheme === 'custom' && (
           <section className="color-settings">
+            {Math.min(contrast(settings.customText, settings.customBackground),contrast(settings.customAccent,settings.customBackground)) < 4.5 &&
+              <p role="alert">Low contrast. Choose a stronger text or link color (4.5:1 or higher).</p>}
             <label>Background <input type="color" value={settings.customBackground} onChange={(e) => onChange({ customBackground: e.target.value })} /></label>
             <label>Text <input type="color" value={settings.customText} onChange={(e) => onChange({ customText: e.target.value })} /></label>
             <label>Accent <input type="color" value={settings.customAccent} onChange={(e) => onChange({ customAccent: e.target.value })} /></label>
@@ -104,7 +120,7 @@ export function AppearancePanel({ settings, spellcheckAvailable, onChange, onClo
         </section>
 
         <section className="settings-group-heading">
-          <h3 className="eyebrow">Editor</h3>
+          <h3 id="writing-options" tabIndex={-1} className="eyebrow">Writing</h3>
           <p>Source-view behavior and typography.</p>
         </section>
 
@@ -140,11 +156,20 @@ export function AppearancePanel({ settings, spellcheckAvailable, onChange, onClo
         <ToggleSetting label="Indent with tabs" description="Use tab characters instead of spaces." checked={settings.editorIndentWithTabs} onChange={(editorIndentWithTabs) => onChange({ editorIndentWithTabs })} />
 
         <section className="settings-group-heading">
-          <h3 className="eyebrow">Files</h3>
+          <h3 id="files-options" tabIndex={-1} className="eyebrow">Files</h3>
           <p>Saving and local recovery behavior.</p>
         </section>
 
         <ToggleSetting label="Autosave files" description="Save after you stop typing." checked={settings.autosave} onChange={(autosave) => onChange({ autosave })} />
+        <ToggleSetting label="Restore tabs" description="Reopen saved files after a normal quit. Drafts are excluded." checked={settings.restoreTabs} onChange={restoreTabs=>onChange({restoreTabs})}/>
+        <ToggleSetting label="Local version history" description="Store previous saves on this device. Ten per file, up to 50 MB total." checked={settings.history} onChange={history=>onChange({history})}/>
+        <ToggleSetting label="Interactive tasks in Read" description="Allow checkboxes to change the original file." checked={settings.interactiveTasks} onChange={interactiveTasks=>onChange({interactiveTasks})}/>
+        <h3 id="accessibility-options" tabIndex={-1}>Accessibility</h3>
+        <label>Interface size · {settings.uiScale}% <input type="range" min="90" max="140" step="5" value={settings.uiScale} onChange={e=>onChange({uiScale:+e.target.value})}/></label>
+        <ToggleSetting label="High contrast" description="Stronger text, outlines and controls." checked={settings.highContrast} onChange={highContrast=>onChange({highContrast})}/>
+        <ToggleSetting label="Extra spacing" description="Increase word and letter spacing in Read." checked={settings.spacedText} onChange={spacedText=>onChange({spacedText})}/>
+        <ToggleSetting label="Reading ruler" description="Guide the eye across the page with a horizontal line." checked={settings.ruler} onChange={ruler=>onChange({ruler})}/>
+        <ToggleSetting label="Reduce motion" description="Disable transitions and animated navigation." checked={settings.reduceMotion} onChange={reduceMotion=>onChange({reduceMotion})}/>
       </div>
     </aside>
   )

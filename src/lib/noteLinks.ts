@@ -19,7 +19,7 @@ export function wikiLinks(markdown: MarkdownIt) {
     if (!silent) {
       const token = state.push(embed ? 'margin_embed' : 'margin_wiki', '', 0)
       token.content = label
-      token.meta = { target }
+      token.meta = { target, start: start + (embed ? 3 : 2) }
     }
     state.pos = end + 2
     return true

@@ -3,7 +3,7 @@ import type { NoteSource } from '../types'
 import { wikiLinks } from './noteLinks'
 import { slugifyHeading } from './headings'
 
-export interface NoteLink { target: string; label: string; line: number; embed: boolean; wiki: boolean }
+export interface NoteLink { column?: number; target: string; label: string; line: number; embed: boolean; wiki: boolean }
 export interface IndexedNote extends NoteSource {
   title: string
   aliases: string[]
@@ -64,7 +64,11 @@ export function indexNote(source: NoteSource): IndexedNote {
     for (const child of token.children || []) {
       if (child.type === 'margin_wiki' || child.type === 'margin_embed') {
         if (child.type === 'margin_embed' && /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)(?:#.*)?$/i.test(String(child.meta?.target || ''))) continue
-        addLink({ target: String(child.meta?.target || ''), label: child.content, line: (token.map?.[0] || 0) + 1, embed: child.type === 'margin_embed', wiki: true })
+        const position = child.meta?.start as number
+        const prefix = token.content.slice(0, position)
+        const line = (token.map?.[0] || 0) + prefix.split('\n').length
+        const column = position - prefix.lastIndexOf('\n') - 1
+        addLink({ target: String(child.meta?.target || ''), label: child.content, line, column, embed: child.type === 'margin_embed', wiki: true })
       } else if (child.type === 'link_open') {
         inLink = true
         const target = String(child.attrGet('href') || '')
