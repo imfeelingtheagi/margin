@@ -1776,6 +1776,7 @@ export default function App() {
               ))}
               {(activeTab.mode === 'read' || activeTab.mode === 'split') && (
                 <MarkdownPreview
+                  key={activeTab.id}
                   tab={activeTab}
                   active
                   settings={settings}

@@ -139,7 +139,8 @@ async function run() {
     assert.match(await page.locator('.editor-pane.is-active .cm-content').innerText(), /\[\[Start\]\]/)
     await page.getByRole('button', { name: 'More actions', exact: true }).click()
     await page.getByRole('button', { name: 'Note graph', exact: true }).click()
-    await page.locator('.graph-node').first().waitFor()
+    // The new note joins the index asynchronously, after the first three render.
+    await page.locator('.graph-node').nth(3).waitFor()
     assert.equal(await page.locator('.graph-node').count(), 4)
     await capture(page, 'graph')
     await page.getByRole('textbox', { name: 'Filter graph', exact: true }).fill('Two')
@@ -173,6 +174,7 @@ async function run() {
       document.querySelector('button[aria-label="Close Start.md"]').click()
     })
     await page.locator('.reading-tools .desk-note-link').filter({ hasText: 'Start.md' }).click()
+    await page.locator('.note-embed-body .mermaid-block.is-rendered svg').waitFor()
     await page.waitForFunction(() => document.querySelector('.preview-pane')?.scrollTop > 1100)
     await page.evaluate(() => {
       const original = Storage.prototype.setItem
@@ -195,6 +197,7 @@ async function run() {
     await restarted.locator('.reading-tools .desk-note-link').filter({ hasText: 'Start.md' }).click()
     await restarted.getByRole('textbox', { name: 'Annotation note', exact: true }).first().waitFor()
     assert.equal(await restarted.getByRole('textbox', { name: 'Annotation note', exact: true }).first().inputValue(), 'A local reading note.')
+    await restarted.locator('.note-embed-body .mermaid-block.is-rendered svg').waitFor()
     await restarted.waitForFunction(() => document.querySelector('.preview-pane')?.scrollTop > 1100)
     assert.deepEqual(errors, []); assert.deepEqual(network, [])
     console.log(JSON.stringify({ status: 'passed', platform: process.platform, artifacts: root, checks: ['native file/folder opening', 'linked notes and contextual embeds', 'cross-paragraph annotations without source changes', 'HTML/PDF export', 'folds', 'image viewer', 'slides', 'history', 'live editing/undo', 'note creation/completion', 'graph', 'dark/narrow layouts', 'immediate-close reading position', 'restart persistence', 'no HTTP requests'] }, null, 2))

@@ -8,6 +8,12 @@ Local verification on Apple Silicon, including the packaged application at `e2c8
 - The packaged build passed 15 desktop smoke workflows, 23 reader regression checks and 4 additional workflow groups in `scripts/studio-qa.cjs`. Coverage includes keyboard annotation, locked tasks, accessibility controls, restored tabs, file comparison, reviewed wiki links, backup, unified search, tables, diagrams and PDF export.
 - Read-aloud checks covered rejection of nonlocal voices, not actual audio playback. No manual screen-reader testing, installer signing or startup-time guarantee is implied. Check the corresponding GitHub Actions run for other platforms.
 
+### Follow-up checks
+
+Windows exposed a race when several exports replaced the same destination. HTML and PDF now use a per-file queue for the final write. All three desktop verification jobs passed at `86a7d99`.
+
+The separate `v1.1` Windows packaging check subsequently timed out on restart positioning. The follow-up on main keeps a saved passage until embedded content finishes rendering, unless the reader intervenes. Two new component regressions bring the non-AI count to 117. Desktop tests now wait for the diagram before checking position, and for the newly created note to join the graph before counting nodes. Check the [release workflow](https://github.com/imfeelingtheagi/margin/actions/workflows/release.yml) for installer status; a passing desktop run alone does not establish that a release is ready.
+
 ## Earlier reader/editor QA — October 28, 2026
 
 [Documentation](README.md) · [Development and test commands](DEVELOPMENT.md)

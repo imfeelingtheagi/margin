@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createDocument, DEFAULT_SETTINGS } from '../lib/document'
+import { emptyReadingRecord } from '../lib/readingState'
 import { MarkdownPreview } from './MarkdownPreview'
 
 describe('MarkdownPreview', () => {
@@ -12,6 +13,26 @@ describe('MarkdownPreview', () => {
     fireEvent.scroll(pane)
     unmount()
     expect(onProgress).toHaveBeenCalledWith(tab.id, 300, .5)
+  })
+  it.each([false, true])('keeps the saved passage through layout changes unless the reader intervenes (%s)', async (intervene) => {
+    const tab = { ...createDocument('# Heading\n\nSaved passage'), mode: 'read' as const, readerScrollTop: 1200 }
+    const reading = { ...emptyReadingRecord(tab), place: { index: 1, quote: 'Saved passage', fraction: 0 } }
+    const onReady = vi.fn(), onProgress = vi.fn()
+    render(<MarkdownPreview tab={tab} active settings={DEFAULT_SETTINGS} reading={reading} onReady={onReady} onProgress={onProgress} />)
+    const pane = screen.getByRole('region', { name: 'Rendered preview' })
+    const paragraph = screen.getByText('Saved passage')
+    vi.spyOn(paragraph, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 1450 - pane.scrollTop, 500, 40))
+    pane.scrollTop = 1200
+    fireEvent.scroll(pane)
+    expect(onProgress).not.toHaveBeenCalled()
+    if (intervene) {
+      fireEvent.wheel(pane)
+      pane.scrollTop = 800
+      fireEvent.scroll(pane)
+      expect(onProgress).toHaveBeenCalledWith(tab.id, 800, 1)
+    }
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalled())
+    expect(pane.scrollTop).toEqual(intervene ? 800 : 1450)
   })
   it('enhances preview code blocks after rendering', async () => {
     const tab = {

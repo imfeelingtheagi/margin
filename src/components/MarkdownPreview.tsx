@@ -45,7 +45,8 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   const findQueryRef = useRef(findQuery)
   const findMatchesRef = useRef<HTMLElement[]>([])
   const findIndexRef = useRef(-1)
-  const userScrolledSinceActivationRef = useRef(false)
+  const restoringRef = useRef(false)
+  const cancelRestore = () => { restoringRef.current = false }
   const enhancementGenerationRef = useRef(0)
   const readingRef = useRef(reading)
   readingRef.current = reading
@@ -105,7 +106,13 @@ export const MarkdownPreview = memo(function MarkdownPreview({
     applyAnnotations(container, readingRef.current?.annotations || [])
     container.querySelectorAll<HTMLInputElement>('input[data-margin-task-line]').forEach(box=>{box.disabled=locked||previewIsStale})
     const savedPlace=readingRef.current?.place
-    userScrolledSinceActivationRef.current = false
+    // Chromium also marks scroll events caused by scrollTop and layout changes
+    // as trusted. Keep the original anchor through async embeds until the user
+    // navigates; otherwise an intermediate layout can overwrite their place.
+    restoringRef.current = restoreScroll && (!!savedPlace || tab.readerScrollTop > 0)
+    const frame = window.requestAnimationFrame(() => {
+      if (restoringRef.current && paneRef.current) paneRef.current.scrollTop = tab.readerScrollTop
+    })
     const timer = window.setTimeout(async () => {
       if (cancelled) return
       const isCurrent = () => !cancelled
@@ -114,13 +121,16 @@ export const MarkdownPreview = memo(function MarkdownPreview({
         && container.isConnected
       await enhanceMarkdown(container, tab.path, settings, { isCurrent, assetDocumentPath })
       if (!cancelled) {
-        if (restoreScroll && !userScrolledSinceActivationRef.current && paneRef.current) restorePlace(container,paneRef.current,savedPlace,tab.readerScrollTop)
+        if (restoringRef.current && paneRef.current) restorePlace(container,paneRef.current,savedPlace,tab.readerScrollTop)
+        restoringRef.current = false
         onReady?.(tab.id)
         refreshFind(findQueryRef.current)
       }
     }, 30)
     return () => {
       cancelled = true
+      restoringRef.current = false
+      window.cancelAnimationFrame(frame)
       window.clearTimeout(timer)
     }
   }, [active, html, onReady, restoreScroll, settings.readerTheme, settings.uiTheme, settings.interactiveTasks, tab.id, tab.path, relevantNotes, relativePath, assetDocumentPath])
@@ -158,16 +168,6 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   useEffect(() => () => {
     if (containerRef.current) clearReaderFind(containerRef.current)
   }, [])
-
-  useEffect(() => {
-    if (!active || !restoreScroll || !paneRef.current) return
-    const frame = window.requestAnimationFrame(() => {
-      if (paneRef.current && containerRef.current) restorePlace(containerRef.current,paneRef.current,readingRef.current?.place,tab.readerScrollTop)
-    })
-    return () => window.cancelAnimationFrame(frame)
-    // Restore only when this document becomes visible; live scrolling remains owned by the pane.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, restoreScroll, tab.id])
 
   const handleClick = (event: React.MouseEvent) => {
     const target = event.target as HTMLElement
@@ -257,7 +257,11 @@ export const MarkdownPreview = memo(function MarkdownPreview({
       style={style}
       data-preview-id={tab.id}
       tabIndex={0}
+      onWheelCapture={cancelRestore}
+      onPointerDownCapture={cancelRestore}
+      onTouchStartCapture={cancelRestore}
       onKeyDown={event=>{
+        if (['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(event.key)) cancelRestore()
         if(event.key==='Escape' && selection){event.stopPropagation();setSelection(null);paneRef.current?.focus()}
         if(event.key==='F7'){
           event.preventDefault()
@@ -274,7 +278,7 @@ export const MarkdownPreview = memo(function MarkdownPreview({
       }}
       onScroll={(event) => {
         setSelection(null)
-        if (event.nativeEvent.isTrusted) userScrolledSinceActivationRef.current = true
+        if (restoringRef.current) return
         onScroll?.(tab.id, event.currentTarget.scrollTop)
         const pane = event.currentTarget
         if (onPlace && containerRef.current && restoreScroll) onPlace(tab.id,capturePlace(containerRef.current,pane))
