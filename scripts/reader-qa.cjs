@@ -149,7 +149,7 @@ async function run() {
       await app.evaluate(() => { globalThis.__marginReaderQA.dateNow = Date.now; Date.now = () => 123456789 })
       const outcomes = await page.evaluate(async () => Promise.allSettled(Array.from({ length: 8 }, (_, i) => window.margin.exportHtml({ html: `<p>${String(i).repeat(4096)}</p>`, suggestedName: 'concurrent.html' }))))
       await app.evaluate(() => { Date.now = globalThis.__marginReaderQA.dateNow })
-      assert.equal(outcomes.every((outcome) => outcome.status === 'fulfilled' && outcome.value.status === 'saved'), true)
+      assert.deepEqual(outcomes.filter((outcome) => outcome.status !== 'fulfilled' || outcome.value.status !== 'saved'), [])
       const output = await fs.readFile(target, 'utf8')
       assert.equal(Array.from({ length: 8 }, (_, i) => `<p>${String(i).repeat(4096)}</p>`).includes(output), true)
       assert.equal((await fs.readdir(root)).some((name) => name.endsWith('.tmp')), false)

@@ -1239,16 +1239,22 @@ async function registerIpc() {
     return writeImportedImage(event.sender, canonicalDocument, buffer, image.name || `pasted-image${extension}`, extension)
   })
 
+  // Serialize only the final write per destination. Windows can reject two
+  // simultaneous replacements even when their source temp files are unique.
+  const saveExport = (sender, targetPath, contents) => enqueueDocumentSave(targetPath, async () => {
+    assertSaveTargetAvailable(sender, targetPath, null)
+    await assertWritableFileTarget(targetPath)
+    assertSaveTargetAvailable(sender, targetPath, null)
+    await atomicWrite(targetPath, contents)
+    return { status: 'saved', path: targetPath }
+  })
+
   ipcMain.handle('export:html', async (event, { html, suggestedName }) => {
     const parent = BrowserWindow.fromWebContents(event.sender)
     const filePath = await chooseSavePath(parent, null, suggestedName, 'html')
     if (!filePath) return { status: 'cancelled' }
     const targetPath = await canonicalize(filePath)
-    assertSaveTargetAvailable(event.sender, targetPath, null)
-    await assertWritableFileTarget(targetPath)
-    assertSaveTargetAvailable(event.sender, targetPath, null)
-    await atomicWrite(targetPath, html)
-    return { status: 'saved', path: targetPath }
+    return saveExport(event.sender, targetPath, html)
   })
 
   ipcMain.handle('export:pdf', async (event, { html, suggestedName, print }) => {
@@ -1278,9 +1284,7 @@ async function registerIpc() {
         footerTemplate: '<div style="font-size:9px;margin:auto"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
         preferCSSPageSize: true,
       })
-      assertSaveTargetAvailable(event.sender, targetPath, null)
-      await atomicWrite(targetPath, pdf)
-      return { status: 'saved', path: targetPath }
+      return await saveExport(event.sender, targetPath, pdf)
     } finally {
       temporaryRenderFilesByContentsId.delete(exportContentsId)
       if (!exportWindow.isDestroyed()) exportWindow.destroy()
